@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="A gentle, educator-led space for observing learning sessions."
+    />
+    <meta name="theme-color" content="#f6f7f4" />
+    <title>FocusFlow — Learning session</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="FocusFlow home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 4.5a11.5 11.5 0 1 0 11.5 11.5" />
+              <path d="M16 10a6 6 0 1 0 6 6" />
+              <path d="m22 4 5 1-1 5" />
+            </svg>
+          </span>
+          <span>focus<span class="brand-light">flow</span></span>
+        </a>
+        <div class="topbar-right">
+          <span class="privacy-tag">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2m-8 0h9v7h-9z" />
+            </svg>
+            Camera stays local
+          </span>
+          <span class="avatar" aria-hidden="true">E</span>
+        </div>
+      </header>
+
+      <main>
+        <section class="welcome-row">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> EDUCATOR WORKSPACE</div>
+            <h1>A little more <span>understanding.</span></h1>
+            <p class="welcome-copy">Notice patterns together. Let the learner set the pace.</p>
+          </div>
+          <div class="date-chip" id="today-label"></div>
+        </section>
+
+        <section class="session-layout" aria-label="Learning session workspace">
+          <div class="main-column">
+            <section class="card session-card" aria-labelledby="session-title">
+              <div class="session-heading">
+                <div>
+                  <div class="section-kicker">TODAY'S CHECK-IN</div>
+                  <h2 id="session-title">Learning session</h2>
+                </div>
+                <span class="session-status" id="session-status">
+                  <span class="status-dot"></span><span id="session-status-text">Ready when you are</span>
+                </span>
+              </div>
+
+              <div class="session-body">
+                <div class="camera-stage" id="camera-stage">
+                  <video id="camera-video" autoplay muted playsinline aria-label="Local camera preview"></video>
+                  <div class="camera-placeholder" id="camera-placeholder">
+                    <span class="camera-icon" aria-hidden="true">
+                      <svg viewBox="0 0 32 32" fill="none">
+                        <rect x="4" y="8" width="17" height="16" rx="4" />
+                        <path d="m21 13 7-4v14l-7-4z" />
+                      </svg>
+                    </span>
+                    <strong>Your camera stays on this device</strong>
+                    <span>Start a session whenever it feels right.</span>
+                  </div>
+                  <div class="camera-live-label" id="camera-live-label" aria-live="polite" hidden>
+                    <span class="status-dot"></span> Camera on · processed here
+                  </div>
+                  <span class="video-fallback" id="video-fallback" hidden>Camera preview unavailable</span>
+                </div>
+
+                <div class="session-controls">
+                  <div class="timer-wrap">
+                    <span class="timer-label">SESSION TIME</span>
+                    <span class="timer" id="session-timer" aria-live="off">00:00</span>
+                  </div>
+                  <div class="control-actions">
+                    <button class="button button-secondary" id="session-toggle" type="button">
+                      <span class="button-icon" aria-hidden="true">▶</span>
+                      <span>Start session</span>
+                    </button>
+                    <button class="button button-primary" id="camera-toggle" type="button">
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <rect x="2" y="4" width="8" height="8" rx="2" />
+                        <path d="m10 6 4-2v8l-4-2z" />
+                      </svg>
+                      <span>Start camera</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p class="privacy-note">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2m-8 0h9v7h-9z" />
+                </svg>
+                Camera access is optional. Video is not recorded or uploaded.
+              </p>
+            </section>
+
+            <section class="card observations-card" aria-labelledby="observations-title">
+              <div class="card-heading">
+                <div>
+                  <div class="section-kicker">GENTLE OBSERVATIONS</div>
+                  <h2 id="observations-title">What we're noticing</h2>
+                </div>
+                <span class="signal-quality" id="signal-quality">
+                  <span class="quality-dot"></span><span id="quality-label">Camera off</span>
+                </span>
+              </div>
+              <p class="observation-intro">Small cues to help guide your own observations — never a score.</p>
+              <div class="observation-grid">
+                <article class="observation-tile">
+                  <div class="tile-icon tile-icon-lilac" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                  </div>
+                  <div class="tile-copy">
+                    <span class="tile-label">HEAD DIRECTION</span>
+                    <strong id="pose-label">Waiting to begin</strong>
+                    <span class="tile-detail" id="pose-detail">A broad orientation cue</span>
+                  </div>
+                  <span class="tile-value" id="pose-value">—</span>
+                </article>
+                <article class="observation-tile">
+                  <div class="tile-icon tile-icon-peach" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path d="M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0" />
+                    </svg>
+                  </div>
+                  <div class="tile-copy">
+                    <span class="tile-label">BLINK OBSERVATIONS</span>
+                    <strong id="blink-label">Not available</strong>
+                    <span class="tile-detail" id="blink-detail">A rough eye-movement cue</span>
+                  </div>
+                  <span class="tile-value tile-value-unit" id="blink-value">—</span>
+                </article>
+                <article class="observation-tile observation-tile-wide">
+                  <div class="tile-icon tile-icon-mint" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <circle cx="12" cy="12" r="8.5" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  </div>
+                  <div class="tile-copy">
+                    <span class="tile-label">STEADY HEAD DIRECTION</span>
+                    <strong id="dwell-label">—</strong>
+                    <span class="tile-detail">Time in a broad, steady forward-facing range</span>
+                  </div>
+                  <span class="tile-value" id="dwell-value">—</span>
+                </article>
+              </div>
+              <div class="uncertainty-note" role="note">
+                <span class="note-spark" aria-hidden="true">✳</span>
+                <span>These are approximate camera cues, not measures of attention or understanding. Use what you know about the learner.</span>
+              </div>
+            </section>
+
+            <section class="card notes-card" aria-labelledby="notes-title">
+              <div class="notes-heading">
+                <div>
+                  <div class="section-kicker">YOUR PERSPECTIVE MATTERS</div>
+                  <h2 id="notes-title">Educator notes</h2>
+                </div>
+                <button class="clear-notes-button" id="clear-notes" type="button">Clear notes</button>
+              </div>
+              <label class="sr-only" for="educator-notes">Educator observations and notes</label>
+              <textarea id="educator-notes" rows="3" placeholder="What did you notice about the learner's comfort, interests, or needs?"></textarea>
+              <div class="notes-footer">
+                <span>Notes stay in this browser.</span>
+                <span id="notes-saved" aria-live="polite">Not saved yet</span>
+              </div>
+            </section>
+
+            <section class="card agent-card" aria-labelledby="agent-title">
+              <div class="agent-heading">
+                <div>
+                  <div class="section-kicker">AI SESSION COMPANION</div>
+                  <h2 id="agent-title">Ideas for your next moment</h2>
+                </div>
+                <span class="agent-tag">Educator-reviewed</span>
+              </div>
+              <p class="agent-intro">
+                Ask for inclusive teaching ideas. The assistant does not analyze camera cues or change activities.
+              </p>
+              <form id="agent-form">
+                <label class="agent-label" for="agent-context">What would you like help thinking through?</label>
+                <textarea
+                  id="agent-context"
+                  rows="3"
+                  maxlength="1500"
+                  placeholder="Share a general, non-identifying classroom question."
+                  required
+                ></textarea>
+                <div class="agent-form-bottom">
+                  <label class="agent-consent" for="agent-consent">
+                    <input id="agent-consent" type="checkbox" />
+                    <span>I confirm this prompt is non-identifying and I have permission to send it to OpenAI for this request.</span>
+                  </label>
+                  <button class="button button-primary agent-submit" id="agent-submit" type="submit" disabled>
+                    <span aria-hidden="true">✦</span>
+                    <span>Get educator ideas</span>
+                  </button>
+                </div>
+              </form>
+              <p class="agent-privacy">
+                Only this prompt is sent to OpenAI when you submit. Camera video, camera cues, and saved notes are never sent automatically.
+              </p>
+              <p class="agent-status" id="agent-status" role="status" aria-live="polite">Checking AI availability…</p>
+              <div class="agent-results" id="agent-results" hidden>
+                <div class="agent-reflection">
+                  <span class="tile-label">A REFLECTION</span>
+                  <p id="agent-reflection-text"></p>
+                </div>
+                <div class="agent-suggestions" id="agent-suggestions"></div>
+                <div class="agent-question">
+                  <span class="tile-label">A QUESTION FOR YOU</span>
+                  <p id="agent-question-text"></p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="side-column" aria-label="Session guidance">
+            <section class="card learner-card">
+              <div class="learner-card-top">
+                <div class="learner-avatar" aria-hidden="true">L</div>
+                <div>
+                  <span class="section-kicker">LEARNER</span>
+                  <h2>Today</h2>
+                </div>
+                <span class="icon-button" aria-hidden="true">···</span>
+              </div>
+              <div class="learner-divider"></div>
+              <div class="session-intention">
+                <span class="intention-icon" aria-hidden="true">✦</span>
+                <div>
+                  <span class="section-kicker">A GENTLE REMINDER</span>
+                  <p>Every learner communicates in their own way. Follow their cues.</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="card guide-card">
+              <div class="guide-icon" aria-hidden="true">☼</div>
+              <div class="section-kicker">A NOTE FOR TODAY</div>
+              <h2>Connection before measurement.</h2>
+              <p>Offer a comfortable setup, invite participation, and keep breaks easy to take.</p>
+              <div class="guide-divider"></div>
+              <div class="guide-foot">
+                <span class="guide-sun" aria-hidden="true">✺</span>
+                <span>Small moments count.</span>
+              </div>
+            </section>
+
+            <section class="support-card">
+              <div class="support-flower" aria-hidden="true">✿</div>
+              <p>Camera not right today?</p>
+              <span>You can still have a session and add notes without it.</span>
+            </section>
+          </aside>
+        </section>
+      </main>
+      <footer class="footer">
+        <span>FocusFlow is a learning-support tool, not a diagnostic system.</span>
+        <span>Made for noticing, together <span class="footer-heart" aria-hidden="true">♥</span></span>
+      </footer>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
