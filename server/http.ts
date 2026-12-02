@@ -1,15 +1,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve } from "node:path";
+import { validateAgentInput } from "./agent.js";
 import {
-  createChatCompletionsRequest,
-  createResponsesRequest,
-  extractChatCompletionReflection,
-  extractAgentReflection,
-  validateAgentInput,
-} from "./agent.js";
+  getAgentProviderConfig,
+  requestAgentReflection,
+  type Environment,
+} from "./agent-provider.js";
 
-type Environment = Record<string, string | undefined>;
 
 interface ServerOptions {
   env?: Environment;
@@ -21,12 +19,6 @@ interface ServerOptions {
 interface RateWindow {
   startedAt: number;
   count: number;
-}
-
-interface AgentProviderConfig {
-  provider: "groq" | "openai";
-  apiKey: string;
-  model: string;
 }
 
 const MAX_BODY_BYTES = 8_192;
@@ -60,21 +52,6 @@ function sendJson(response: ServerResponse, status: number, body: object): void 
   response.setHeader("Content-Type", "application/json; charset=utf-8");
   response.setHeader("Cache-Control", "no-store");
   response.end(JSON.stringify(body));
-}
-
-function getAgentProviderConfig(env: Environment): AgentProviderConfig | null {
-  const provider = (env.AI_PROVIDER?.trim().toLowerCase() || "openai");
-  if (provider === "groq") {
-    const apiKey = env.GROQ_API_KEY?.trim();
-    const model = env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b";
-    return apiKey ? { provider, apiKey, model } : null;
-  }
-  if (provider === "openai") {
-    const apiKey = env.OPENAI_API_KEY?.trim();
-    const model = env.OPENAI_MODEL?.trim();
-    return apiKey && model ? { provider, apiKey, model } : null;
-  }
-  return null;
 }
 
 async function readRequestBody(request: IncomingMessage): Promise<unknown> {
@@ -197,45 +174,8 @@ async function handleAgentRequest(
     return;
   }
 
-  try {
-    const isGroq = config.provider === "groq";
-    const providerResponse = await options.fetcher(
-      isGroq
-        ? "https://api.groq.com/openai/v1/chat/completions"
-        : "https://api.openai.com/v1/responses",
-      {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(
-        isGroq
-          ? createChatCompletionsRequest(input.context, config.model)
-          : createResponsesRequest(input.context, config.model),
-      ),
-      signal: AbortSignal.timeout(25_000),
-      },
-    );
-    if (!providerResponse.ok) {
-      sendJson(response, 502, { error: "The AI provider could not complete this request." });
-      return;
-    }
-    const providerBody: unknown = await providerResponse.json();
-    const reflection = isGroq
-      ? extractChatCompletionReflection(providerBody)
-      : extractAgentReflection(providerBody);
-    if (!reflection) {
-      sendJson(response, 502, { error: "The AI provider returned an unusable response. Please try again." });
-      return;
-    }
-    sendJson(response, 200, reflection);
-  } catch (error) {
-    const timedOut = error instanceof DOMException && error.name === "TimeoutError";
-    sendJson(response, timedOut ? 504 : 502, {
-      error: timedOut ? "The AI request timed out. Please try again." : "The AI service is temporarily unavailable.",
-    });
-  }
+  const result = await requestAgentReflection(input.context, config, options.fetcher);
+  sendJson(response, result.ok ? 200 : result.status, result.ok ? result.reflection : { error: result.error });
 }
 
 export function createAppServer(serverOptions: ServerOptions = {}): Server {

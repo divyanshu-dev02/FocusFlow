@@ -59,6 +59,12 @@ npm start
 
 For deployment, set `HOST=0.0.0.0`, the platform-provided `PORT`, `APP_ORIGIN` to the exact HTTPS origin, and the AI credentials through the host's secret manager. Terminate TLS at a trusted hosting provider or reverse proxy.
 
+### Deploy to Vercel
+
+The repository includes Vercel configuration for the Vite static app and serverless API routes. Import `divyanshu-dev02/FocusFlow` in Vercel, select the `divyanshu-dev02-focusflow-mvp` branch, and deploy. Vercel uses `npm run build` and the `dist` output directory.
+
+In the Vercel project settings, add `AI_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-20b`, and `GROQ_API_KEY` as an encrypted environment variable for the environments you enable. Set `APP_ORIGIN` to the deployed HTTPS origin if you want to pin origin validation; otherwise, the API validates against the request's own origin. Never commit or paste the API key into repository files. A key exposed in chat should be revoked and replaced before adding it to Vercel.
+
 **This is not yet ready for unrestricted public use with children.** Before launch, add educator authentication and robust abuse/cost controls for the AI endpoint; complete an accessibility and real-device camera test matrix; establish appropriate consent, retention, incident-response, and data-protection processes; and get qualified privacy/legal review for the jurisdictions and population served. The in-memory rate limit is per process and is not a substitute for these controls.
 
 ## Checks
