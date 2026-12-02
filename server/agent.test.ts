@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import {
+  createChatCompletionsRequest,
+  createResponsesRequest,
+  extractChatCompletionReflection,
+  extractAgentReflection,
+  MAX_CONTEXT_LENGTH,
+  validateAgentInput,
+} from "./agent.js";
+
+const reflection = {
+  reflection: "A predictable transition may help the learner feel ready.",
+  suggestions: [{ title: "Offer a choice", detail: "Let the learner choose between two familiar activities." }],
+  educatorQuestion: "Which option seemed most comfortable today?",
+};
+
+describe("educator-support agent contract", () => {
+  it("requires explicit consent and short, non-empty context", () => {
+    expect(validateAgentInput({ context: "Help me plan", consent: false })).toBeNull();
+    expect(validateAgentInput({ context: "  ", consent: true })).toBeNull();
+    expect(validateAgentInput({ context: "x".repeat(MAX_CONTEXT_LENGTH + 1), consent: true })).toBeNull();
+    expect(validateAgentInput({ context: "  Help me plan  ", consent: true })).toEqual({
+      context: "Help me plan",
+      consent: true,
+    });
+  });
+
+  it("requests a bounded, structured, non-persistent response without camera data", () => {
+    const request = createResponsesRequest("Suggest a calm transition.", "test-model");
+    const serialized = JSON.stringify(request);
+    expect(request).toMatchObject({
+      model: "test-model",
+      max_output_tokens: 500,
+      store: false,
+      text: { format: { type: "json_schema", strict: true } },
+    });
+    expect(serialized).toContain("Suggest a calm transition.");
+    expect(serialized).not.toContain("video");
+    expect(serialized).not.toContain("camera");
+  });
+
+  it("requests strict JSON from Groq and parses only valid structured suggestions", () => {
+    const request = createChatCompletionsRequest("Suggest a calm transition.", "openai/gpt-oss-20b");
+    const serialized = JSON.stringify(request);
+    expect(request).toMatchObject({
+      model: "openai/gpt-oss-20b",
+      max_completion_tokens: 500,
+      response_format: { type: "json_schema", json_schema: { strict: true } },
+    });
+    expect(serialized).toContain("Suggest a calm transition.");
+    expect(serialized).not.toContain("camera");
+    expect(
+      extractChatCompletionReflection({
+        choices: [{ message: { content: JSON.stringify(reflection) } }],
+      }),
+    ).toEqual(reflection);
+    expect(extractChatCompletionReflection({ choices: [{ message: { content: '{"suggestions":[]}' } }] })).toBeNull();
+  });
+
+  it("parses structured responses and rejects malformed provider output", () => {
+    expect(
+      extractAgentReflection({
+        output: [{ content: [{ type: "output_text", text: JSON.stringify(reflection) }] }],
+      }),
+    ).toEqual(reflection);
+    expect(extractAgentReflection({ output: [{ content: [{ text: '{"suggestions":[]}' }] }] })).toBeNull();
+    expect(extractAgentReflection({ output: [] })).toBeNull();
+  });
+});
