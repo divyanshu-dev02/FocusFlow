@@ -245,6 +245,46 @@ async function handleAgentRequest(
   }
 }
 
+export function resolveAllowedOrigin(env: Environment): string {
+  const configured = env.APP_ORIGIN?.trim();
+  if (configured) return configured;
+  const vercelUrl = env.VERCEL_URL?.trim();
+  if (vercelUrl) return `https://${vercelUrl}`;
+  return "http://127.0.0.1:4173";
+}
+
+export function handleHealthRequest(response: ServerResponse, env: Environment = process.env): void {
+  setSecurityHeaders(response);
+  const config = getAgentProviderConfig(env);
+  sendJson(response, 200, {
+    status: "ok",
+    agentConfigured: config !== null,
+    providerLabel: config ? (config.provider === "groq" ? "Groq" : "OpenAI") : null,
+  });
+}
+
+const sharedRateWindows = new Map<string, RateWindow>();
+
+export async function handleAgentReflectionEndpoint(
+  request: IncomingMessage,
+  response: ServerResponse,
+  serverOptions: ServerOptions = {},
+  rateWindows: Map<string, RateWindow> = sharedRateWindows,
+): Promise<void> {
+  setSecurityHeaders(response);
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    sendJson(response, 405, { error: "Method not allowed." });
+    return;
+  }
+  const options = {
+    env: serverOptions.env ?? process.env,
+    fetcher: serverOptions.fetcher ?? fetch,
+    now: serverOptions.now ?? Date.now,
+  };
+  await handleAgentRequest(request, response, options, rateWindows, resolveAllowedOrigin(options.env));
+}
+
 export function createAppServer(serverOptions: ServerOptions = {}): Server {
   const options = {
     env: serverOptions.env ?? process.env,
@@ -252,7 +292,6 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     now: serverOptions.now ?? Date.now,
   };
   const staticDirectory = resolve(serverOptions.staticDirectory ?? "dist");
-  const allowedOrigin = options.env.APP_ORIGIN ?? "http://127.0.0.1:4173";
   const rateWindows = new Map<string, RateWindow>();
 
   return createServer(async (request, response) => {
@@ -266,21 +305,11 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      const config = getAgentProviderConfig(options.env);
-      sendJson(response, 200, {
-        status: "ok",
-        agentConfigured: config !== null,
-        providerLabel: config ? (config.provider === "groq" ? "Groq" : "OpenAI") : null,
-      });
+      handleHealthRequest(response, options.env);
       return;
     }
     if (url.pathname === "/api/agent/reflection") {
-      if (request.method !== "POST") {
-        response.setHeader("Allow", "POST");
-        sendJson(response, 405, { error: "Method not allowed." });
-        return;
-      }
-      await handleAgentRequest(request, response, options, rateWindows, allowedOrigin);
+      await handleAgentReflectionEndpoint(request, response, options, rateWindows);
       return;
     }
     if (url.pathname.startsWith("/api/")) {

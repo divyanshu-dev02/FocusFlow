@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAppServer } from "./http.js";
+import { createAppServer, resolveAllowedOrigin } from "./http.js";
 
 const allowedOrigin = "http://127.0.0.1:4173";
 const output = {
@@ -214,5 +214,15 @@ describe("AI API privacy and access boundaries", () => {
 
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     expect(providerFetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("resolves allowed origin from APP_ORIGIN or VERCEL_URL", () => {
+    expect(resolveAllowedOrigin({ APP_ORIGIN: "https://focusflow-nu-sage.vercel.app" })).toBe(
+      "https://focusflow-nu-sage.vercel.app",
+    );
+    expect(resolveAllowedOrigin({ VERCEL_URL: "focusflow-preview.vercel.app" })).toBe(
+      "https://focusflow-preview.vercel.app",
+    );
+    expect(resolveAllowedOrigin({})).toBe("http://127.0.0.1:4173");
   });
 });
