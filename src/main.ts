@@ -51,14 +51,22 @@ const elements = {
   notesSaved: document.querySelector<HTMLElement>("#notes-saved")!,
   clearNotes: document.querySelector<HTMLButtonElement>("#clear-notes")!,
   agentForm: document.querySelector<HTMLFormElement>("#agent-form")!,
+  agentFocus: document.querySelector<HTMLSelectElement>("#agent-focus")!,
   agentContext: document.querySelector<HTMLTextAreaElement>("#agent-context")!,
+  agentCharCount: document.querySelector<HTMLElement>("#agent-char-count")!,
+  agentPiiWarning: document.querySelector<HTMLElement>("#agent-pii-warning")!,
   agentConsent: document.querySelector<HTMLInputElement>("#agent-consent")!,
+  agentConsentText: document.querySelector<HTMLElement>("#agent-consent-text")!,
+  agentPrivacy: document.querySelector<HTMLElement>("#agent-privacy")!,
   agentSubmit: document.querySelector<HTMLButtonElement>("#agent-submit")!,
   agentStatus: document.querySelector<HTMLElement>("#agent-status")!,
   agentResults: document.querySelector<HTMLElement>("#agent-results")!,
   agentReflection: document.querySelector<HTMLElement>("#agent-reflection-text")!,
   agentSuggestions: document.querySelector<HTMLElement>("#agent-suggestions")!,
   agentQuestion: document.querySelector<HTMLElement>("#agent-question-text")!,
+  agentAddReflection: document.querySelector<HTMLButtonElement>("#agent-add-reflection")!,
+  agentClearResults: document.querySelector<HTMLButtonElement>("#agent-clear-results")!,
+  agentStarters: Array.from(document.querySelectorAll<HTMLButtonElement>(".agent-starter")),
   toast: document.querySelector<HTMLElement>("#toast")!,
 };
 
@@ -341,12 +349,33 @@ function clearNotes(): void {
   }
 }
 
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+const PHONE_PATTERN = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})\b/;
+
+function hasObviousIdentifier(text: string): boolean {
+  return EMAIL_PATTERN.test(text) || PHONE_PATTERN.test(text);
+}
+
+function appendToLocalNotes(addition: string, toastMessage: string): void {
+  elements.notes.value = elements.notes.value.trim()
+    ? `${elements.notes.value.trim()}\n\n${addition}`
+    : addition;
+  elements.notes.dispatchEvent(new Event("input", { bubbles: true }));
+  showToast(toastMessage);
+}
+
 function updateAgentSubmitState(): void {
+  const raw = elements.agentContext.value;
+  const trimmed = raw.trim();
+  const hasPii = hasObviousIdentifier(trimmed);
+  elements.agentCharCount.textContent = `${raw.length} / 1500`;
+  elements.agentPiiWarning.hidden = !hasPii;
   elements.agentSubmit.disabled =
     !agentReady ||
     agentRequestActive ||
     !elements.agentConsent.checked ||
-    elements.agentContext.value.trim().length < 3;
+    trimmed.length < 3 ||
+    hasPii;
 }
 
 function renderAgentReflection(reflection: AgentReflection): void {
@@ -368,12 +397,11 @@ function renderAgentReflection(reflection: AgentReflection): void {
     addButton.type = "button";
     addButton.textContent = "Add to notes";
     addButton.addEventListener("click", () => {
-      const addition = `AI idea — ${suggestion.title}\n${suggestion.detail}`;
-      elements.notes.value = elements.notes.value.trim()
-        ? `${elements.notes.value.trim()}\n\n${addition}`
-        : addition;
-      elements.notes.dispatchEvent(new Event("input", { bubbles: true }));
-      showToast("Idea added to your local notes. Review it before using.");
+      appendToLocalNotes(
+        `AI idea — ${suggestion.title}\n${suggestion.detail}`,
+        "Idea added to your local notes. Review it before using.",
+      );
+      addButton.textContent = "Added ✓";
     });
     card.append(copy, addButton);
     elements.agentSuggestions.append(card);
@@ -381,18 +409,27 @@ function renderAgentReflection(reflection: AgentReflection): void {
   elements.agentResults.hidden = false;
 }
 
+function updateProviderDisclosure(providerLabel: string | null): void {
+  const target = providerLabel ?? "the configured AI provider";
+  elements.agentConsentText.textContent = `I confirm this prompt is non-identifying and I have permission to send it to ${target} for this request.`;
+  elements.agentPrivacy.textContent = `Only this prompt is sent to ${target} when you submit. Camera video, camera cues, and saved notes are never sent automatically.`;
+}
+
 async function checkAgentAvailability(): Promise<void> {
   try {
     const response = await fetch("/api/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("AI availability check failed.");
-    const status: { agentConfigured?: boolean } = await response.json();
+    const status: { agentConfigured?: boolean; providerLabel?: string | null } = await response.json();
     agentReady = status.agentConfigured === true;
+    const providerLabel = typeof status.providerLabel === "string" ? status.providerLabel : null;
+    updateProviderDisclosure(providerLabel);
     elements.agentStatus.textContent = agentReady
-      ? "AI companion ready. Nothing is sent until you submit a prompt and confirm permission."
+      ? `AI companion ready (${providerLabel ?? "configured"}). Nothing is sent until you submit a prompt and confirm permission.`
       : "AI companion isn't configured for this deployment. The session, camera, and notes still work.";
     elements.agentStatus.dataset.state = agentReady ? "ready" : "unavailable";
   } catch {
     agentReady = false;
+    updateProviderDisclosure(null);
     elements.agentStatus.textContent = "AI companion status is unavailable. The rest of FocusFlow remains usable.";
     elements.agentStatus.dataset.state = "error";
   }
@@ -415,6 +452,7 @@ async function requestAgentReflection(event: SubmitEvent): Promise<void> {
       body: JSON.stringify({
         context: elements.agentContext.value,
         consent: elements.agentConsent.checked,
+        focusArea: elements.agentFocus.value,
       }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -455,6 +493,30 @@ elements.agentContext.addEventListener("input", () => {
 });
 elements.agentConsent.addEventListener("change", updateAgentSubmitState);
 elements.agentForm.addEventListener("submit", (event) => void requestAgentReflection(event));
+for (const starter of elements.agentStarters) {
+  starter.addEventListener("click", () => {
+    const promptText = starter.dataset.prompt ?? "";
+    const focus = starter.dataset.focus ?? "general";
+    elements.agentContext.value = promptText;
+    elements.agentFocus.value = focus;
+    elements.agentConsent.checked = false;
+    updateAgentSubmitState();
+    elements.agentContext.focus();
+  });
+}
+elements.agentAddReflection.addEventListener("click", () => {
+  const reflection = elements.agentReflection.textContent?.trim();
+  const question = elements.agentQuestion.textContent?.trim();
+  if (!reflection) return;
+  const text = question ? `AI reflection: ${reflection}\nQuestion: ${question}` : `AI reflection: ${reflection}`;
+  appendToLocalNotes(text, "Reflection added to your local notes.");
+});
+elements.agentClearResults.addEventListener("click", () => {
+  elements.agentResults.hidden = true;
+  elements.agentSuggestions.replaceChildren();
+  elements.agentReflection.textContent = "";
+  elements.agentQuestion.textContent = "";
+});
 elements.video.addEventListener("error", () => {
   elements.videoFallback.hidden = false;
 });

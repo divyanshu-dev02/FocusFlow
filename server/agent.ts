@@ -9,12 +9,34 @@ export interface AgentReflection {
   educatorQuestion: string;
 }
 
+export type AgentFocusArea = "general" | "transition" | "choices" | "pacing";
+
 export interface AgentInput {
   context: string;
   consent: true;
+  focusArea: AgentFocusArea;
 }
 
 export const MAX_CONTEXT_LENGTH = 1_500;
+
+const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+const PHONE_PATTERN = /(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})\b/;
+
+const FOCUS_AREA_GUIDANCE: Record<AgentFocusArea, string> = {
+  general: "",
+  transition: "Prioritize calm, predictable transition cues and clear visual or verbal previews.",
+  choices: "Prioritize two-option, low-pressure, accessible choices that honor learner autonomy.",
+  pacing: "Prioritize sensory-friendly pacing, movement or rest breaks, and reduced cognitive load.",
+};
+
+export function containsObviousIdentifier(text: string): boolean {
+  return EMAIL_PATTERN.test(text) || PHONE_PATTERN.test(text);
+}
+
+function normalizeFocusArea(value: unknown): AgentFocusArea {
+  if (value === "transition" || value === "choices" || value === "pacing") return value;
+  return "general";
+}
 
 const SYSTEM_INSTRUCTIONS = [
   "You are FocusFlow's educator-support agent. Support inclusive, learner-led teaching with calm, strengths-based ideas.",
@@ -53,13 +75,23 @@ export function validateAgentInput(value: unknown): AgentInput | null {
 
   const context = candidate.context.trim();
   if (context.length < 3 || context.length > MAX_CONTEXT_LENGTH) return null;
-  return { context, consent: true };
+  if (containsObviousIdentifier(context)) return null;
+  return { context, consent: true, focusArea: normalizeFocusArea(candidate.focusArea) };
 }
 
-export function createResponsesRequest(context: string, model: string): object {
+function buildSystemInstructions(focusArea: AgentFocusArea): string {
+  const extra = FOCUS_AREA_GUIDANCE[focusArea];
+  return extra ? `${SYSTEM_INSTRUCTIONS} ${extra}` : SYSTEM_INSTRUCTIONS;
+}
+
+export function createResponsesRequest(
+  context: string,
+  model: string,
+  focusArea: AgentFocusArea = "general",
+): object {
   return {
     model,
-    instructions: SYSTEM_INSTRUCTIONS,
+    instructions: buildSystemInstructions(focusArea),
     input: [{ role: "user", content: [{ type: "input_text", text: context }] }],
     text: {
       format: {
@@ -74,11 +106,15 @@ export function createResponsesRequest(context: string, model: string): object {
   };
 }
 
-export function createChatCompletionsRequest(context: string, model: string): object {
+export function createChatCompletionsRequest(
+  context: string,
+  model: string,
+  focusArea: AgentFocusArea = "general",
+): object {
   return {
     model,
     messages: [
-      { role: "system", content: SYSTEM_INSTRUCTIONS },
+      { role: "system", content: buildSystemInstructions(focusArea) },
       { role: "user", content: context },
     ],
     response_format: {

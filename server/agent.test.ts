@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  containsObviousIdentifier,
   createChatCompletionsRequest,
   createResponsesRequest,
   extractChatCompletionReflection,
@@ -22,7 +23,25 @@ describe("educator-support agent contract", () => {
     expect(validateAgentInput({ context: "  Help me plan  ", consent: true })).toEqual({
       context: "Help me plan",
       consent: true,
+      focusArea: "general",
     });
+    expect(validateAgentInput({ context: "Transition cue", consent: true, focusArea: "transition" })).toEqual({
+      context: "Transition cue",
+      consent: true,
+      focusArea: "transition",
+    });
+    expect(validateAgentInput({ context: "Transition cue", consent: true, focusArea: "unknown" })).toEqual({
+      context: "Transition cue",
+      consent: true,
+      focusArea: "general",
+    });
+  });
+
+  it("detects and rejects obvious email or phone identifiers", () => {
+    expect(containsObviousIdentifier("Contact parent@example.org for details")).toBe(true);
+    expect(containsObviousIdentifier("Call 555-234-5678 after class")).toBe(true);
+    expect(containsObviousIdentifier("How can I offer two calm choices before math?")).toBe(false);
+    expect(validateAgentInput({ context: "Email parent@example.org", consent: true })).toBeNull();
   });
 
   it("requests a bounded, structured, non-persistent response without camera data", () => {

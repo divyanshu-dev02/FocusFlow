@@ -191,8 +191,53 @@
               <p class="agent-intro">
                 Ask for inclusive teaching ideas. The assistant does not analyze camera cues or change activities.
               </p>
+              <div class="agent-starters" role="group" aria-label="Example classroom prompts">
+                <button
+                  class="agent-starter"
+                  type="button"
+                  data-focus="transition"
+                  data-prompt="How can I offer a calm, predictable transition between two activities?"
+                >
+                  Calm transition
+                </button>
+                <button
+                  class="agent-starter"
+                  type="button"
+                  data-focus="choices"
+                  data-prompt="What are two low-pressure choices I can offer if a learner seems hesitant to start?"
+                >
+                  Two choices
+                </button>
+                <button
+                  class="agent-starter"
+                  type="button"
+                  data-focus="pacing"
+                  data-prompt="How can I build in a short, respectful sensory or movement break?"
+                >
+                  Sensory break
+                </button>
+                <button
+                  class="agent-starter"
+                  type="button"
+                  data-focus="general"
+                  data-prompt="How can I adapt a matching or counting activity around a learner's favorite topic?"
+                >
+                  Interest-led idea
+                </button>
+              </div>
               <form id="agent-form">
-                <label class="agent-label" for="agent-context">What would you like help thinking through?</label>
+                <div class="agent-controls-row">
+                  <label class="agent-label" for="agent-context">What would you like help thinking through?</label>
+                  <div class="agent-focus-wrap">
+                    <label class="sr-only" for="agent-focus">Focus lens</label>
+                    <select id="agent-focus" class="agent-select">
+                      <option value="general">General reflection</option>
+                      <option value="transition">Calm transition</option>
+                      <option value="choices">Accessible choices</option>
+                      <option value="pacing">Sensory &amp; pacing</option>
+                    </select>
+                  </div>
+                </div>
                 <textarea
                   id="agent-context"
                   rows="3"
@@ -200,10 +245,16 @@
                   placeholder="Share a general, non-identifying classroom question."
                   required
                 ></textarea>
+                <div class="agent-meta-row">
+                  <span class="agent-pii-warning" id="agent-pii-warning" role="alert" hidden>
+                    Remove email addresses or phone numbers before submitting.
+                  </span>
+                  <span class="agent-char-count" id="agent-char-count">0 / 1500</span>
+                </div>
                 <div class="agent-form-bottom">
                   <label class="agent-consent" for="agent-consent">
                     <input id="agent-consent" type="checkbox" />
-                    <span>I confirm this prompt is non-identifying and I have permission to send it to OpenAI for this request.</span>
+                    <span id="agent-consent-text">I confirm this prompt is non-identifying and I have permission to send it to the configured AI provider for this request.</span>
                   </label>
                   <button class="button button-primary agent-submit" id="agent-submit" type="submit" disabled>
                     <span aria-hidden="true">✦</span>
@@ -211,8 +262,8 @@
                   </button>
                 </div>
               </form>
-              <p class="agent-privacy">
-                Only this prompt is sent to OpenAI when you submit. Camera video, camera cues, and saved notes are never sent automatically.
+              <p class="agent-privacy" id="agent-privacy">
+                Only this prompt is sent to the configured AI provider when you submit. Camera video, camera cues, and saved notes are never sent automatically.
               </p>
               <p class="agent-status" id="agent-status" role="status" aria-live="polite">Checking AI availability…</p>
               <div class="agent-results" id="agent-results" hidden>
@@ -224,6 +275,10 @@
                 <div class="agent-question">
                   <span class="tile-label">A QUESTION FOR YOU</span>
                   <p id="agent-question-text"></p>
+                </div>
+                <div class="agent-results-actions">
+                  <button class="agent-secondary-action" id="agent-add-reflection" type="button">Add reflection to notes</button>
+                  <button class="agent-secondary-action" id="agent-clear-results" type="button">Clear ideas</button>
                 </div>
               </div>
             </section>

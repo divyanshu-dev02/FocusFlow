@@ -127,8 +127,67 @@ describe("AI API privacy and access boundaries", () => {
     const health = await fetch(`${baseUrl}/api/health`);
 
     expect(response.status).toBe(503);
-    expect(await health.json()).toMatchObject({ status: "ok", agentConfigured: false });
+    expect(await health.json()).toMatchObject({ status: "ok", agentConfigured: false, providerLabel: null });
     expect(providerFetch).not.toHaveBeenCalled();
+  });
+
+  it("reports providerLabel in /api/health without exposing credentials", async () => {
+    const providerFetch = vi.fn<typeof fetch>();
+    const baseUrl = await startServer(providerFetch, {
+      AI_PROVIDER: "groq",
+      GROQ_API_KEY: "groq-test-secret",
+      GROQ_MODEL: "openai/gpt-oss-20b",
+    });
+    const health = await fetch(`${baseUrl}/api/health`);
+    const payload = await health.json();
+    expect(health.status).toBe(200);
+    expect(payload).toEqual({ status: "ok", agentConfigured: true, providerLabel: "Groq" });
+    expect(JSON.stringify(payload)).not.toContain("groq-test-secret");
+  });
+
+  it("rejects prompts containing obvious email or phone identifiers before calling provider", async () => {
+    const providerFetch = vi.fn<typeof fetch>();
+    const baseUrl = await startServer(providerFetch);
+    const response = await fetch(`${baseUrl}/api/agent/reflection`, {
+      method: "POST",
+      headers: { Origin: allowedOrigin, "Content-Type": "application/json" },
+      body: JSON.stringify({ context: "Email me at teacher@school.edu", consent: true }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "Please remove email addresses or phone numbers before submitting.",
+    });
+    expect(providerFetch).not.toHaveBeenCalled();
+  });
+
+  it("returns 502 on malformed provider output and 504 on timeout", async () => {
+    const malformedFetch = vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ output: [{ content: [{ text: "not-json" }] }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const baseUrlMalformed = await startServer(malformedFetch);
+    const malformedRes = await fetch(`${baseUrlMalformed}/api/agent/reflection`, {
+      method: "POST",
+      headers: { Origin: allowedOrigin, "Content-Type": "application/json" },
+      body: JSON.stringify({ context: "Help with transitions", consent: true }),
+    });
+    expect(malformedRes.status).toBe(502);
+
+    await new Promise<void>((resolve, reject) => server!.close((err) => (err ? reject(err) : resolve())));
+    server = undefined;
+
+    const timeoutFetch = vi.fn<typeof fetch>(async () => {
+      throw new DOMException("Timed out", "TimeoutError");
+    });
+    const baseUrlTimeout = await startServer(timeoutFetch);
+    const timeoutRes = await fetch(`${baseUrlTimeout}/api/agent/reflection`, {
+      method: "POST",
+      headers: { Origin: allowedOrigin, "Content-Type": "application/json" },
+      body: JSON.stringify({ context: "Help with transitions", consent: true }),
+    });
+    expect(timeoutRes.status).toBe(504);
   });
 
   it("limits AI requests per address in a short window", async () => {

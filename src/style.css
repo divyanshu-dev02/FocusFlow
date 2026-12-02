@@ -39,7 +39,9 @@ button {
 
 button:focus-visible,
 a:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid rgba(47, 120, 100, 0.35);
   outline-offset: 3px;
 }
@@ -728,10 +730,92 @@ h1 span {
 }
 
 .agent-intro {
-  margin: 7px 0 15px;
+  margin: 7px 0 11px;
   color: #929892;
   font-size: 10px;
   line-height: 1.5;
+}
+
+.agent-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.agent-starter {
+  padding: 5px 9px;
+  border: 1px solid #e5ebe5;
+  border-radius: 999px;
+  background: #f8faf7;
+  color: #59645d;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-starter:hover {
+  background: #eef4ef;
+  border-color: #d4e0d6;
+}
+
+.agent-controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.agent-select {
+  padding: 4px 8px;
+  border: 1px solid #e5ebe5;
+  border-radius: 7px;
+  background: #fcfdfb;
+  color: #59645d;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.agent-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 14px;
+}
+
+.agent-pii-warning {
+  color: #a36556;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.agent-char-count {
+  margin-left: auto;
+  color: #929892;
+  font-size: 9px;
+}
+
+.agent-results-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.agent-secondary-action {
+  padding: 6px 10px;
+  border: 1px solid #e5ebe5;
+  border-radius: 7px;
+  background: #fff;
+  color: #64816f;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-secondary-action:hover {
+  background: #f7faf7;
 }
 
 .agent-form {

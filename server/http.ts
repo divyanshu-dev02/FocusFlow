@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve } from "node:path";
 import {
+  containsObviousIdentifier,
   createChatCompletionsRequest,
   createResponsesRequest,
   extractChatCompletionReflection,
@@ -191,8 +192,14 @@ async function handleAgentRequest(
 
   const input = validateAgentInput(body);
   if (!input) {
+    const rawContext =
+      typeof body === "object" && body !== null && typeof (body as Record<string, unknown>).context === "string"
+        ? ((body as Record<string, unknown>).context as string)
+        : "";
     sendJson(response, 400, {
-      error: "Enter a short, non-identifying prompt and confirm you have permission to share it.",
+      error: containsObviousIdentifier(rawContext)
+        ? "Please remove email addresses or phone numbers before submitting."
+        : "Enter a short, non-identifying prompt and confirm you have permission to share it.",
     });
     return;
   }
@@ -211,8 +218,8 @@ async function handleAgentRequest(
       },
       body: JSON.stringify(
         isGroq
-          ? createChatCompletionsRequest(input.context, config.model)
-          : createResponsesRequest(input.context, config.model),
+          ? createChatCompletionsRequest(input.context, config.model, input.focusArea)
+          : createResponsesRequest(input.context, config.model, input.focusArea),
       ),
       signal: AbortSignal.timeout(25_000),
       },
@@ -259,9 +266,11 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
+      const config = getAgentProviderConfig(options.env);
       sendJson(response, 200, {
         status: "ok",
-        agentConfigured: getAgentProviderConfig(options.env) !== null,
+        agentConfigured: config !== null,
+        providerLabel: config ? (config.provider === "groq" ? "Groq" : "OpenAI") : null,
       });
       return;
     }
