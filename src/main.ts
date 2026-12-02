@@ -252,9 +252,31 @@ function resetCameraUI(): void {
   updateSignalQuality("idle");
 }
 
+async function requestCameraStream(): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: "user" },
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+      },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === "OverconstrainedError" || error.name === "NotFoundError")) {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+    }
+    throw error;
+  }
+}
+
 async function startCamera(): Promise<void> {
   if (sessionStartedAt === null) {
     showToast("Start or resume the session before enabling the camera.");
+    return;
+  }
+  if (!window.isSecureContext) {
+    showToast("Camera access requires HTTPS (or localhost). You can still take notes.");
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -269,26 +291,20 @@ async function startCamera(): Promise<void> {
     blinkCounter = new BlinkCounter();
     observations = new ObservationWindow();
     lastVideoTime = -1;
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-        frameRate: { ideal: 15, max: 24 },
-      },
-    });
+    cameraStream = await requestCameraStream();
     if (requestId !== cameraRequestId || sessionStartedAt === null) {
       cameraStream.getTracks().forEach((track) => track.stop());
       return;
     }
+    elements.video.muted = true;
+    elements.video.playsInline = true;
     elements.video.srcObject = cameraStream;
-    await elements.video.play();
-    if (requestId !== cameraRequestId || sessionStartedAt === null) return;
     elements.cameraStage.classList.add("camera-active");
     elements.cameraPlaceholder.hidden = true;
     elements.cameraLiveLabel.hidden = false;
     elements.cameraLiveLabel.innerHTML = '<span class="status-dot"></span> Camera on · preparing cues';
+    await elements.video.play();
+    if (requestId !== cameraRequestId || sessionStartedAt === null) return;
     updateSignalQuality("warming");
     await getLandmarker();
     if (requestId !== cameraRequestId || sessionStartedAt === null || !cameraStream) return;
@@ -303,6 +319,8 @@ async function startCamera(): Promise<void> {
     const message = error instanceof Error ? error.message : "Camera setup failed.";
     if (error instanceof DOMException && error.name === "NotAllowedError") {
       showToast("Camera permission was declined. You can continue without it.");
+    } else if (error instanceof DOMException && error.name === "NotReadableError") {
+      showToast("Camera is busy in another app. Close it there and try again.");
     } else {
       showToast(`Couldn't start camera observation. ${message}`);
     }

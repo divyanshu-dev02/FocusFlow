@@ -141,6 +141,7 @@ describe("AI API privacy and access boundaries", () => {
     const health = await fetch(`${baseUrl}/api/health`);
     const payload = await health.json();
     expect(health.status).toBe(200);
+    expect(health.headers.get("content-security-policy")).toContain("script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net");
     expect(payload).toEqual({ status: "ok", agentConfigured: true, providerLabel: "Groq" });
     expect(JSON.stringify(payload)).not.toContain("groq-test-secret");
   });
