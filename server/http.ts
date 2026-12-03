@@ -9,6 +9,8 @@ import {
   extractAgentReflection,
   validateAgentInput,
 } from "./agent.js";
+import { handleAccountApiRoute } from "./routes.js";
+import { PostgresFocusFlowStore, type FocusFlowStore } from "./store.js";
 
 type Environment = Record<string, string | undefined>;
 
@@ -17,6 +19,7 @@ interface ServerOptions {
   fetcher?: typeof fetch;
   now?: () => number;
   staticDirectory?: string;
+  store?: FocusFlowStore;
 }
 
 interface RateWindow {
@@ -253,13 +256,24 @@ export function resolveAllowedOrigin(env: Environment): string {
   return "http://127.0.0.1:4173";
 }
 
-export function handleHealthRequest(response: ServerResponse, env: Environment = process.env): void {
+function resolveStore(serverOptions: ServerOptions, env: Environment): FocusFlowStore | null {
+  if (serverOptions.store) return serverOptions.store;
+  const databaseUrl = env.DATABASE_URL?.trim();
+  return databaseUrl ? new PostgresFocusFlowStore(databaseUrl) : null;
+}
+
+export function handleHealthRequest(
+  response: ServerResponse,
+  env: Environment = process.env,
+  hasStore = Boolean(env.DATABASE_URL?.trim()),
+): void {
   setSecurityHeaders(response);
   const config = getAgentProviderConfig(env);
   sendJson(response, 200, {
     status: "ok",
     agentConfigured: config !== null,
     providerLabel: config ? (config.provider === "groq" ? "Groq" : "OpenAI") : null,
+    authConfigured: hasStore,
   });
 }
 
@@ -285,14 +299,43 @@ export async function handleAgentReflectionEndpoint(
   await handleAgentRequest(request, response, options, rateWindows, resolveAllowedOrigin(options.env));
 }
 
+export async function handleAccountEndpoint(
+  request: IncomingMessage,
+  response: ServerResponse,
+  serverOptions: ServerOptions = {},
+): Promise<void> {
+  setSecurityHeaders(response);
+  let url: URL;
+  try {
+    url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  } catch {
+    sendJson(response, 400, { error: "Invalid request URL." });
+    return;
+  }
+  const env = serverOptions.env ?? process.env;
+  const allowedOrigin = resolveAllowedOrigin(env);
+  const store = resolveStore(serverOptions, env);
+  const handled = await handleAccountApiRoute(url.pathname, request, response, store, {
+    sendJson,
+    readJsonBody: readRequestBody,
+    allowedOrigin,
+    isSecureCookie: allowedOrigin.startsWith("https://"),
+  });
+  if (!handled) {
+    sendJson(response, 404, { error: "Not found." });
+  }
+}
+
 export function createAppServer(serverOptions: ServerOptions = {}): Server {
   const options = {
     env: serverOptions.env ?? process.env,
     fetcher: serverOptions.fetcher ?? fetch,
     now: serverOptions.now ?? Date.now,
+    store: serverOptions.store,
   };
   const staticDirectory = resolve(serverOptions.staticDirectory ?? "dist");
   const rateWindows = new Map<string, RateWindow>();
+  const store = resolveStore(options, options.env);
 
   return createServer(async (request, response) => {
     setSecurityHeaders(response);
@@ -305,11 +348,22 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      handleHealthRequest(response, options.env);
+      handleHealthRequest(response, options.env, store !== null);
       return;
     }
     if (url.pathname === "/api/agent/reflection") {
       await handleAgentReflectionEndpoint(request, response, options, rateWindows);
+      return;
+    }
+    const allowedOrigin = resolveAllowedOrigin(options.env);
+    if (
+      await handleAccountApiRoute(url.pathname, request, response, store, {
+        sendJson,
+        readJsonBody: readRequestBody,
+        allowedOrigin,
+        isSecureCookie: allowedOrigin.startsWith("https://"),
+      })
+    ) {
       return;
     }
     if (url.pathname.startsWith("/api/")) {

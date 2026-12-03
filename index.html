@@ -30,7 +30,8 @@
             </svg>
             Camera stays local
           </span>
-          <span class="avatar" aria-hidden="true">E</span>
+          <a class="account-pill" id="account-pill" href="#accounts-card">Sign in</a>
+          <span class="avatar" id="user-avatar" aria-hidden="true">E</span>
         </div>
       </header>
 
@@ -279,6 +280,109 @@
                 <div class="agent-results-actions">
                   <button class="agent-secondary-action" id="agent-add-reflection" type="button">Add reflection to notes</button>
                   <button class="agent-secondary-action" id="agent-clear-results" type="button">Clear ideas</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card progress-card" id="accounts-card" aria-labelledby="accounts-title">
+              <div class="agent-heading">
+                <div>
+                  <div class="section-kicker">CAREGIVER &amp; CLINICIAN ACCESS</div>
+                  <h2 id="accounts-title">Session summaries &amp; progress</h2>
+                </div>
+                <span class="agent-tag" id="auth-role-badge">No video saved</span>
+              </div>
+              <p class="agent-intro">
+                Caregivers can save non-video session summaries (duration, notes, approximate cues) and share a pseudonymized learner code with a clinician.
+              </p>
+              <p class="agent-status" id="auth-status" role="status" aria-live="polite">Checking account service…</p>
+
+              <div id="auth-forms" hidden>
+                <div class="auth-mode-tabs" role="tablist" aria-label="Account action">
+                  <button class="agent-starter auth-tab-active" id="tab-login" type="button">Sign in</button>
+                  <button class="agent-starter" id="tab-register" type="button">Create account</button>
+                </div>
+                <form id="auth-form" class="auth-form">
+                  <div class="auth-field" id="auth-name-wrap" hidden>
+                    <label class="agent-label" for="auth-name">Your name</label>
+                    <input id="auth-name" type="text" maxlength="80" autocomplete="name" placeholder="Dr. Patel or Maya" />
+                  </div>
+                  <div class="auth-field" id="auth-role-wrap" hidden>
+                    <label class="agent-label" for="auth-role">Account role</label>
+                    <select id="auth-role" class="agent-select">
+                      <option value="caregiver">Caregiver / Educator</option>
+                      <option value="clinician">Clinician / Doctor</option>
+                    </select>
+                  </div>
+                  <div class="auth-field">
+                    <label class="agent-label" for="auth-email">Email</label>
+                    <input id="auth-email" type="email" autocomplete="email" required placeholder="name@example.org" />
+                  </div>
+                  <div class="auth-field">
+                    <label class="agent-label" for="auth-password">Password (8+ chars)</label>
+                    <input id="auth-password" type="password" minlength="8" autocomplete="current-password" required />
+                  </div>
+                  <button class="button button-primary" id="auth-submit" type="submit">Sign in</button>
+                </form>
+              </div>
+
+              <div id="workspace-account" hidden>
+                <div class="account-bar">
+                  <span id="account-user-label"></span>
+                  <button class="agent-secondary-action" id="auth-logout" type="button">Sign out</button>
+                </div>
+
+                <div class="learner-controls" id="caregiver-controls" hidden>
+                  <form id="create-learner-form" class="inline-form">
+                    <label class="sr-only" for="new-learner-code">Pseudonymized learner code</label>
+                    <input id="new-learner-code" type="text" maxlength="32" placeholder="Learner code (e.g. L-104)" required />
+                    <button class="agent-secondary-action" type="submit">Add learner</button>
+                  </form>
+                </div>
+
+                <div class="learner-controls" id="clinician-controls" hidden>
+                  <form id="claim-learner-form" class="inline-form">
+                    <label class="sr-only" for="claim-share-code">Caregiver share code</label>
+                    <input id="claim-share-code" type="text" maxlength="16" placeholder="Enter caregiver share code" required />
+                    <button class="agent-secondary-action" type="submit">Link learner</button>
+                  </form>
+                </div>
+
+                <div class="learner-select-row">
+                  <label class="agent-label" for="learner-select">Selected learner</label>
+                  <select id="learner-select" class="agent-select"></select>
+                </div>
+
+                <div id="learner-owner-actions" class="learner-owner-actions" hidden>
+                  <span class="share-code-badge" id="share-code-badge">Share code: —</span>
+                  <button class="button button-secondary" id="save-session-summary" type="button">Save current session</button>
+                  <button class="agent-secondary-action" id="export-learner" type="button">Export JSON</button>
+                  <button class="agent-secondary-action" id="delete-learner" type="button">Delete learner</button>
+                </div>
+
+                <div id="shared-clinicians-wrap" class="shared-clinicians" hidden></div>
+
+                <div id="progress-panel" class="progress-panel" hidden>
+                  <p class="uncertainty-note" id="progress-disclaimer"></p>
+                  <div class="progress-metrics">
+                    <div class="progress-metric">
+                      <span class="tile-label">SESSIONS</span>
+                      <strong id="progress-total-sessions">0</strong>
+                    </div>
+                    <div class="progress-metric">
+                      <span class="tile-label">AVG DURATION</span>
+                      <strong id="progress-avg-duration">00:00</strong>
+                    </div>
+                    <div class="progress-metric">
+                      <span class="tile-label">AVG STEADY FORWARD</span>
+                      <strong id="progress-avg-steady">00:00</strong>
+                    </div>
+                    <div class="progress-metric">
+                      <span class="tile-label">AVG APPROX. BLINKS</span>
+                      <strong id="progress-avg-blinks">—</strong>
+                    </div>
+                  </div>
+                  <div id="progress-sessions-list" class="progress-sessions-list"></div>
                 </div>
               </div>
             </section>

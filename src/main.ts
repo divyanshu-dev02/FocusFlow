@@ -23,6 +23,47 @@ interface ApiError {
   error?: string;
 }
 
+interface AccountUser {
+  id: string;
+  email: string;
+  name: string;
+  role: "caregiver" | "clinician";
+}
+
+interface AccountLearner {
+  id: string;
+  learnerCode: string;
+  shareCode: string;
+  accessRole: "owner" | "clinician";
+}
+
+interface SharedClinician {
+  clinicianUserId: string;
+  name: string;
+  email: string;
+}
+
+interface SavedSessionSummary {
+  id: string;
+  durationSeconds: number;
+  steadyForwardSeconds: number;
+  approximateBlinkCount: number | null;
+  signalQuality: string;
+  notes: string;
+  createdAt: string;
+}
+
+interface ProgressData {
+  learnerId: string;
+  learnerCode: string;
+  totalSessions: number;
+  averageDurationSeconds: number;
+  averageSteadyForwardSeconds: number;
+  averageBlinkCount: number | null;
+  disclaimer: string;
+  recentSessions: SavedSessionSummary[];
+}
+
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const VISION_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
@@ -67,6 +108,44 @@ const elements = {
   agentAddReflection: document.querySelector<HTMLButtonElement>("#agent-add-reflection")!,
   agentClearResults: document.querySelector<HTMLButtonElement>("#agent-clear-results")!,
   agentStarters: Array.from(document.querySelectorAll<HTMLButtonElement>(".agent-starter")),
+  accountPill: document.querySelector<HTMLAnchorElement>("#account-pill")!,
+  userAvatar: document.querySelector<HTMLElement>("#user-avatar")!,
+  authRoleBadge: document.querySelector<HTMLElement>("#auth-role-badge")!,
+  authStatus: document.querySelector<HTMLElement>("#auth-status")!,
+  authForms: document.querySelector<HTMLElement>("#auth-forms")!,
+  tabLogin: document.querySelector<HTMLButtonElement>("#tab-login")!,
+  tabRegister: document.querySelector<HTMLButtonElement>("#tab-register")!,
+  authForm: document.querySelector<HTMLFormElement>("#auth-form")!,
+  authNameWrap: document.querySelector<HTMLElement>("#auth-name-wrap")!,
+  authRoleWrap: document.querySelector<HTMLElement>("#auth-role-wrap")!,
+  authName: document.querySelector<HTMLInputElement>("#auth-name")!,
+  authRole: document.querySelector<HTMLSelectElement>("#auth-role")!,
+  authEmail: document.querySelector<HTMLInputElement>("#auth-email")!,
+  authPassword: document.querySelector<HTMLInputElement>("#auth-password")!,
+  authSubmit: document.querySelector<HTMLButtonElement>("#auth-submit")!,
+  workspaceAccount: document.querySelector<HTMLElement>("#workspace-account")!,
+  accountUserLabel: document.querySelector<HTMLElement>("#account-user-label")!,
+  authLogout: document.querySelector<HTMLButtonElement>("#auth-logout")!,
+  caregiverControls: document.querySelector<HTMLElement>("#caregiver-controls")!,
+  clinicianControls: document.querySelector<HTMLElement>("#clinician-controls")!,
+  createLearnerForm: document.querySelector<HTMLFormElement>("#create-learner-form")!,
+  newLearnerCode: document.querySelector<HTMLInputElement>("#new-learner-code")!,
+  claimLearnerForm: document.querySelector<HTMLFormElement>("#claim-learner-form")!,
+  claimShareCode: document.querySelector<HTMLInputElement>("#claim-share-code")!,
+  learnerSelect: document.querySelector<HTMLSelectElement>("#learner-select")!,
+  learnerOwnerActions: document.querySelector<HTMLElement>("#learner-owner-actions")!,
+  shareCodeBadge: document.querySelector<HTMLElement>("#share-code-badge")!,
+  saveSessionSummary: document.querySelector<HTMLButtonElement>("#save-session-summary")!,
+  exportLearner: document.querySelector<HTMLButtonElement>("#export-learner")!,
+  deleteLearner: document.querySelector<HTMLButtonElement>("#delete-learner")!,
+  sharedCliniciansWrap: document.querySelector<HTMLElement>("#shared-clinicians-wrap")!,
+  progressPanel: document.querySelector<HTMLElement>("#progress-panel")!,
+  progressDisclaimer: document.querySelector<HTMLElement>("#progress-disclaimer")!,
+  progressTotalSessions: document.querySelector<HTMLElement>("#progress-total-sessions")!,
+  progressAvgDuration: document.querySelector<HTMLElement>("#progress-avg-duration")!,
+  progressAvgSteady: document.querySelector<HTMLElement>("#progress-avg-steady")!,
+  progressAvgBlinks: document.querySelector<HTMLElement>("#progress-avg-blinks")!,
+  progressSessionsList: document.querySelector<HTMLElement>("#progress-sessions-list")!,
   toast: document.querySelector<HTMLElement>("#toast")!,
 };
 
@@ -85,6 +164,10 @@ let observations = new ObservationWindow();
 let poseSmoother = new PoseSmoother();
 let agentReady = false;
 let agentRequestActive = false;
+let authConfigured = false;
+let authMode: "login" | "register" = "login";
+let currentUser: AccountUser | null = null;
+let learnersCache: AccountLearner[] = [];
 
 function updateDate(): void {
   elements.today.textContent = new Intl.DateTimeFormat(undefined, {
@@ -437,8 +520,10 @@ async function checkAgentAvailability(): Promise<void> {
   try {
     const response = await fetch("/api/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("AI availability check failed.");
-    const status: { agentConfigured?: boolean; providerLabel?: string | null } = await response.json();
+    const status: { agentConfigured?: boolean; providerLabel?: string | null; authConfigured?: boolean } =
+      await response.json();
     agentReady = status.agentConfigured === true;
+    authConfigured = status.authConfigured === true;
     const providerLabel = typeof status.providerLabel === "string" ? status.providerLabel : null;
     updateProviderDisclosure(providerLabel);
     elements.agentStatus.textContent = agentReady
@@ -447,11 +532,13 @@ async function checkAgentAvailability(): Promise<void> {
     elements.agentStatus.dataset.state = agentReady ? "ready" : "unavailable";
   } catch {
     agentReady = false;
+    authConfigured = false;
     updateProviderDisclosure(null);
     elements.agentStatus.textContent = "AI companion status is unavailable. The rest of FocusFlow remains usable.";
     elements.agentStatus.dataset.state = "error";
   }
   updateAgentSubmitState();
+  void refreshAccountState();
 }
 
 async function requestAgentReflection(event: SubmitEvent): Promise<void> {
@@ -496,6 +583,338 @@ async function requestAgentReflection(event: SubmitEvent): Promise<void> {
     updateAgentSubmitState();
   }
 }
+
+function setAuthMode(mode: "login" | "register"): void {
+  authMode = mode;
+  const isRegister = mode === "register";
+  elements.tabLogin.classList.toggle("auth-tab-active", !isRegister);
+  elements.tabRegister.classList.toggle("auth-tab-active", isRegister);
+  elements.authNameWrap.hidden = !isRegister;
+  elements.authRoleWrap.hidden = !isRegister;
+  elements.authName.required = isRegister;
+  elements.authPassword.autocomplete = isRegister ? "new-password" : "current-password";
+  elements.authSubmit.textContent = isRegister ? "Create account" : "Sign in";
+}
+
+function renderProgress(progress: ProgressData, learner: AccountLearner, sharedClinicians: SharedClinician[] | null): void {
+  elements.progressPanel.hidden = false;
+  elements.progressDisclaimer.textContent = progress.disclaimer;
+  elements.progressTotalSessions.textContent = String(progress.totalSessions);
+  elements.progressAvgDuration.textContent = formatTime(progress.averageDurationSeconds);
+  elements.progressAvgSteady.textContent = formatTime(progress.averageSteadyForwardSeconds);
+  elements.progressAvgBlinks.textContent =
+    progress.averageBlinkCount === null ? "—" : String(progress.averageBlinkCount);
+
+  const isOwner = learner.accessRole === "owner";
+  elements.learnerOwnerActions.hidden = !isOwner;
+  elements.shareCodeBadge.textContent = `Share code: ${learner.shareCode}`;
+
+  elements.sharedCliniciansWrap.replaceChildren();
+  if (isOwner && sharedClinicians && sharedClinicians.length > 0) {
+    elements.sharedCliniciansWrap.hidden = false;
+    const label = document.createElement("span");
+    label.className = "tile-label";
+    label.textContent = "SHARED WITH CLINICIAN";
+    elements.sharedCliniciansWrap.append(label);
+    for (const c of sharedClinicians) {
+      const row = document.createElement("div");
+      row.className = "shared-clinician-row";
+      const info = document.createElement("span");
+      info.textContent = `${c.name} (${c.email})`;
+      const revokeBtn = document.createElement("button");
+      revokeBtn.type = "button";
+      revokeBtn.className = "agent-secondary-action";
+      revokeBtn.textContent = "Revoke";
+      revokeBtn.addEventListener("click", async () => {
+        const res = await fetch(`/api/learners/${learner.id}/clinicians/${c.clinicianUserId}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          showToast("Clinician access revoked.");
+          await loadSelectedLearnerProgress();
+        }
+      });
+      row.append(info, revokeBtn);
+      elements.sharedCliniciansWrap.append(row);
+    }
+  } else {
+    elements.sharedCliniciansWrap.hidden = true;
+  }
+
+  elements.progressSessionsList.replaceChildren();
+  if (progress.recentSessions.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "agent-status";
+    empty.textContent = isOwner
+      ? "No saved session summaries yet. Run a session and click Save current session."
+      : "No session summaries have been shared for this learner yet.";
+    elements.progressSessionsList.append(empty);
+    return;
+  }
+
+  for (const s of progress.recentSessions) {
+    const item = document.createElement("article");
+    item.className = "progress-session-item";
+    const meta = document.createElement("div");
+    meta.className = "progress-session-meta";
+    const dateLabel = new Date(s.createdAt).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const blinks = s.approximateBlinkCount === null ? "—" : String(s.approximateBlinkCount);
+    meta.textContent = `${dateLabel} · Duration ${formatTime(s.durationSeconds)} · Steady forward ${formatTime(s.steadyForwardSeconds)} · Approx. blinks ${blinks} (${s.signalQuality})`;
+    item.append(meta);
+    if (s.notes) {
+      const notesP = document.createElement("p");
+      notesP.textContent = s.notes;
+      item.append(notesP);
+    }
+    if (isOwner) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "agent-secondary-action";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", async () => {
+        const res = await fetch(`/api/sessions/${s.id}`, { method: "DELETE" });
+        if (res.ok) {
+          showToast("Session summary deleted.");
+          await loadSelectedLearnerProgress();
+        }
+      });
+      item.append(delBtn);
+    }
+    elements.progressSessionsList.append(item);
+  }
+}
+
+async function loadSelectedLearnerProgress(): Promise<void> {
+  const learnerId = elements.learnerSelect.value;
+  if (!learnerId) {
+    elements.progressPanel.hidden = true;
+    elements.learnerOwnerActions.hidden = true;
+    elements.sharedCliniciansWrap.hidden = true;
+    return;
+  }
+  try {
+    const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/progress`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error("Could not load learner progress.");
+    const data: {
+      learner: AccountLearner;
+      progress: ProgressData;
+      sharedClinicians: SharedClinician[] | null;
+    } = await res.json();
+    renderProgress(data.progress, data.learner, data.sharedClinicians);
+  } catch (error) {
+    elements.progressPanel.hidden = true;
+    elements.authStatus.textContent = error instanceof Error ? error.message : "Could not load progress.";
+    elements.authStatus.dataset.state = "error";
+  }
+}
+
+async function loadLearners(): Promise<void> {
+  const res = await fetch("/api/learners", { headers: { Accept: "application/json" } });
+  if (!res.ok) return;
+  const data: { learners: AccountLearner[] } = await res.json();
+  learnersCache = data.learners;
+  const previous = elements.learnerSelect.value;
+  elements.learnerSelect.replaceChildren();
+  if (learnersCache.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent =
+      currentUser?.role === "clinician"
+        ? "No linked learners yet — enter a share code above"
+        : "No learners yet — add a learner code above";
+    elements.learnerSelect.append(opt);
+  } else {
+    for (const learner of learnersCache) {
+      const opt = document.createElement("option");
+      opt.value = learner.id;
+      opt.textContent = `${learner.learnerCode} (${learner.accessRole === "owner" ? "Owned" : "Shared"})`;
+      elements.learnerSelect.append(opt);
+    }
+    if (previous && learnersCache.some((l) => l.id === previous)) {
+      elements.learnerSelect.value = previous;
+    }
+  }
+  await loadSelectedLearnerProgress();
+}
+
+async function refreshAccountState(): Promise<void> {
+  if (!authConfigured) {
+    currentUser = null;
+    elements.authForms.hidden = true;
+    elements.workspaceAccount.hidden = true;
+    elements.accountPill.textContent = "Local only";
+    elements.authStatus.textContent =
+      "Cloud accounts & clinician progress sharing are not configured (DATABASE_URL unset). Local session, camera, and notes still work.";
+    elements.authStatus.dataset.state = "unavailable";
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/auth/me", { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("Account check failed.");
+    const data: { user: AccountUser | null } = await res.json();
+    currentUser = data.user;
+    if (!currentUser) {
+      elements.authForms.hidden = false;
+      elements.workspaceAccount.hidden = true;
+      elements.accountPill.textContent = "Sign in";
+      elements.userAvatar.textContent = "E";
+      elements.authRoleBadge.textContent = "No video saved";
+      elements.authStatus.textContent = "Sign in as a caregiver/educator or clinician to save or review non-video summaries.";
+      elements.authStatus.dataset.state = "ready";
+      return;
+    }
+
+    elements.authForms.hidden = true;
+    elements.workspaceAccount.hidden = false;
+    const roleLabel = currentUser.role === "clinician" ? "Clinician" : "Caregiver";
+    elements.accountPill.textContent = `${currentUser.name} (${roleLabel})`;
+    elements.userAvatar.textContent = currentUser.name.slice(0, 1).toUpperCase();
+    elements.authRoleBadge.textContent = `${roleLabel} · No video saved`;
+    elements.accountUserLabel.textContent = `Signed in as ${currentUser.name} (${roleLabel})`;
+    elements.caregiverControls.hidden = currentUser.role !== "caregiver";
+    elements.clinicianControls.hidden = currentUser.role !== "clinician";
+    elements.authStatus.textContent =
+      currentUser.role === "clinician"
+        ? "Clinician view: review shared descriptive session summaries (raw video is never stored)."
+        : "Caregiver view: save non-video session summaries and share a code with your clinician.";
+    elements.authStatus.dataset.state = "ready";
+    await loadLearners();
+  } catch {
+    elements.authStatus.textContent = "Account service is temporarily unavailable.";
+    elements.authStatus.dataset.state = "error";
+  }
+}
+
+elements.tabLogin.addEventListener("click", () => setAuthMode("login"));
+elements.tabRegister.addEventListener("click", () => setAuthMode("register"));
+elements.authForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+  const payload =
+    authMode === "register"
+      ? {
+          name: elements.authName.value,
+          role: elements.authRole.value,
+          email: elements.authEmail.value,
+          password: elements.authPassword.value,
+        }
+      : { email: elements.authEmail.value, password: elements.authPassword.value };
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body: { error?: string } = await res.json();
+  if (!res.ok) {
+    elements.authStatus.textContent = body.error ?? "Authentication failed.";
+    elements.authStatus.dataset.state = "error";
+    return;
+  }
+  elements.authPassword.value = "";
+  await refreshAccountState();
+});
+
+elements.authLogout.addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" });
+  await refreshAccountState();
+});
+
+elements.createLearnerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const res = await fetch("/api/learners", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ learnerCode: elements.newLearnerCode.value }),
+  });
+  const body: { error?: string } = await res.json();
+  if (!res.ok) {
+    showToast(body.error ?? "Could not add learner.");
+    return;
+  }
+  elements.newLearnerCode.value = "";
+  showToast("Learner code added.");
+  await loadLearners();
+});
+
+elements.claimLearnerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const res = await fetch("/api/learners/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ shareCode: elements.claimShareCode.value }),
+  });
+  const body: { error?: string } = await res.json();
+  if (!res.ok) {
+    showToast(body.error ?? "Could not link learner.");
+    return;
+  }
+  elements.claimShareCode.value = "";
+  showToast("Learner linked to your clinician view.");
+  await loadLearners();
+});
+
+elements.learnerSelect.addEventListener("change", () => void loadSelectedLearnerProgress());
+
+elements.saveSessionSummary.addEventListener("click", async () => {
+  const learnerId = elements.learnerSelect.value;
+  if (!learnerId) return;
+  const activeMs = sessionStartedAt !== null ? performance.now() - sessionStartedAt : 0;
+  const durationSeconds = Math.max(0, Math.round((sessionElapsedMs + activeMs) / 1_000));
+  const steadyForwardSeconds = Math.min(durationSeconds, observations.steadyDurationSeconds);
+  const approximateBlinkCount = blinkCounter.hasEyeSamples ? blinkCounter.blinkCount : null;
+  const signalQuality = elements.qualityBadge.dataset.quality ?? "idle";
+
+  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/sessions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      durationSeconds,
+      steadyForwardSeconds,
+      approximateBlinkCount,
+      signalQuality,
+      notes: elements.notes.value,
+    }),
+  });
+  const body: { error?: string } = await res.json();
+  if (!res.ok) {
+    showToast(body.error ?? "Could not save session summary.");
+    return;
+  }
+  showToast("Descriptive session summary saved (no video stored).");
+  await loadSelectedLearnerProgress();
+});
+
+elements.exportLearner.addEventListener("click", async () => {
+  const learnerId = elements.learnerSelect.value;
+  if (!learnerId) return;
+  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/export`);
+  if (!res.ok) return;
+  const blob = new Blob([await res.text()], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `focusflow-learner-${learnerId.slice(0, 8)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+elements.deleteLearner.addEventListener("click", async () => {
+  const learnerId = elements.learnerSelect.value;
+  if (!learnerId) return;
+  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}`, { method: "DELETE" });
+  if (res.ok) {
+    showToast("Learner and saved summaries deleted.");
+    await loadLearners();
+  }
+});
 
 elements.sessionToggle.addEventListener("click", () => {
   setSessionActive(sessionStartedAt === null);
