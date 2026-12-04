@@ -103,12 +103,16 @@ export class BlinkCounter {
   private baseline: number | null = null;
   private closedAt: number | null = null;
   private count = 0;
+  private closedDurationMs = 0;
+  private observedMs = 0;
+  private lastValidSampleAt: number | null = null;
   private startedAt: number | null = null;
 
   addSample(ear: number | null, timestampMs: number): number {
     if (this.startedAt === null) this.startedAt = timestampMs;
     if (ear === null || !Number.isFinite(ear) || ear <= 0) {
       this.closedAt = null;
+      this.lastValidSampleAt = null;
       return this.count;
     }
 
@@ -123,6 +127,13 @@ export class BlinkCounter {
     }
     if (this.baseline === null) return this.count;
 
+    if (this.lastValidSampleAt !== null) {
+      const interval = timestampMs - this.lastValidSampleAt;
+      if (interval > 0 && interval <= 250) this.observedMs += interval;
+      else this.closedAt = null;
+    }
+    this.lastValidSampleAt = timestampMs;
+
     if (ear < this.baseline * 0.68) {
       if (this.closedAt === null) this.closedAt = timestampMs;
       return this.count;
@@ -132,6 +143,7 @@ export class BlinkCounter {
       const closedDuration = timestampMs - this.closedAt;
       if (closedDuration >= this.minClosedMs && closedDuration <= this.maxClosedMs) {
         this.count += 1;
+        this.closedDurationMs += closedDuration;
       }
       this.closedAt = null;
     }
@@ -144,6 +156,14 @@ export class BlinkCounter {
 
   get blinkCount(): number {
     return this.count;
+  }
+
+  get averageBlinkDurationMs(): number | null {
+    return this.count ? Math.round(this.closedDurationMs / this.count) : null;
+  }
+
+  get blinksPerObservedMinute(): number | null {
+    return this.observedMs >= 15_000 ? Math.round(this.count * 60_000 / this.observedMs) : null;
   }
 
   get isCalibrating(): boolean {

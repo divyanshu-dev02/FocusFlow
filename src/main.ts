@@ -26,7 +26,12 @@ import {
   type ProgressData,
   type SharedClinician,
 } from "./account-api";
+import { clearLearnerWorkspace, showLearnerWorkspace } from "./learner-workspace";
+import { isSupabaseConfigured } from "./supabase";
 import "./style.css";
+
+const patientOption = document.querySelector<HTMLOptionElement>("#patient-account-option")!;
+patientOption.disabled = patientOption.hidden = !isSupabaseConfigured();
 
 interface AgentSuggestion {
   title: string;
@@ -218,6 +223,7 @@ function updateObservations(result: ReturnType<FaceLandmarker["detectForVideo"]>
   observations.addPose(pose, timestamp);
 
   if (!pose) {
+    blinkCounter.addSample(null, timestamp);
     elements.pose.textContent = "Face not in view";
     elements.poseDetail.textContent = "Camera cues pause when no face is found";
     elements.poseValue.textContent = "—";
@@ -242,11 +248,16 @@ function updateObservations(result: ReturnType<FaceLandmarker["detectForVideo"]>
   const ear = landmarks ? calculateEyeAspectRatio(landmarks) : null;
   const count = blinkCounter.addSample(ear, timestamp);
   elements.blink.textContent = blinkCounter.hasEyeSamples ? "Approximate count" : "Eye signal unavailable";
+  const duration = blinkCounter.averageBlinkDurationMs;
+  const frequency = blinkCounter.blinksPerObservedMinute;
+  const eyeMeasurements = [
+    ear === null ? null : `EAR ${ear.toFixed(2)}`,
+    duration === null ? null : `Approx. ${duration} ms per blink`,
+    frequency === null ? null : `Approx. ${frequency} blinks/min`,
+  ].filter(Boolean);
   elements.blinkDetail.textContent = blinkCounter.isCalibrating
     ? "Learning a brief eye baseline"
-    : blinkCounter.hasEyeSamples
-      ? "Since camera started · rough estimate"
-      : "Try a clearer, front-facing view";
+    : eyeMeasurements.join(" · ") || "Try a clearer, front-facing view";
   elements.blinkValue.textContent = blinkCounter.hasEyeSamples ? count.toString() : "—";
   updateSignalQuality(observations.quality);
 }
@@ -666,16 +677,22 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
 
 async function loadSelectedLearnerProgress(): Promise<void> {
   const learnerId = elements.learnerSelect.value;
-  if (!learnerId || !currentUser) {
-    elements.progressPanel.hidden = true;
-    elements.learnerOwnerActions.hidden = true;
-    elements.sharedCliniciansWrap.hidden = true;
+  const user = currentUser;
+  elements.progressPanel.hidden = true;
+  elements.learnerOwnerActions.hidden = true;
+  elements.sharedCliniciansWrap.hidden = true;
+  if (!learnerId || !user) {
+    clearLearnerWorkspace();
     return;
   }
   try {
-    const data = await fetchLearnerProgress(currentUser, learnerId);
+    const data = await fetchLearnerProgress(user, learnerId);
+    if (currentUser?.id !== user.id || elements.learnerSelect.value !== learnerId) return;
     renderProgress(data.progress, data.learner, data.sharedClinicians);
+    showLearnerWorkspace(user, data.learner);
   } catch (error) {
+    if (currentUser?.id !== user.id || elements.learnerSelect.value !== learnerId) return;
+    clearLearnerWorkspace();
     elements.progressPanel.hidden = true;
     elements.authStatus.textContent = error instanceof Error ? error.message : "Could not load progress.";
     elements.authStatus.dataset.state = "error";
@@ -712,23 +729,92 @@ async function loadLearners(): Promise<void> {
       elements.learnerSelect.value = previous;
     }
   }
+  if (elements.learnerSelect.value !== previous) {
+    clearLearnerWorkspace();
+    resetLearnerSession();
+  }
   await loadSelectedLearnerProgress();
+}
+
+const workspaceCards = document.querySelector<HTMLElement>("#workspace-cards")!;
+const accountsCard = document.querySelector<HTMLElement>("#accounts-card")!;
+const sessionCard = document.querySelector<HTMLElement>("#learning-session")!;
+const workspaceLabel = document.querySelector<HTMLElement>("#workspace-label")!;
+const workspaceTitle = document.querySelector<HTMLElement>("#workspace-title")!;
+const workspaceCopy = document.querySelector<HTMLElement>("#workspace-copy")!;
+const mainWorkspaceLink = document.querySelector<HTMLAnchorElement>("#primary-workspace-link")!;
+const secondWorkspaceLink = document.querySelector<HTMLAnchorElement>("#secondary-workspace-link")!;
+const sessionNavigation = document.querySelector<HTMLAnchorElement>("#session-nav")!;
+const sessionShortcut = document.querySelector<HTMLAnchorElement>("#shortcut-session")!;
+
+function renderWorkspace(user: AccountUser | null): void {
+  const role = user?.role;
+  const view = {
+    patient: {
+      label: "CHILD WORKSPACE", title: "Ready to play?",
+      copy: "Choose a learner profile, play Shape Match, or read a suggestion from your care team.",
+      action: "Open activities",
+    },
+    clinician: {
+      label: "CLINICIAN WORKSPACE", title: "Review learner progress.",
+      copy: "Choose a shared learner to review saved sessions and send guidance.",
+      action: "Open learner workspace",
+    },
+    caregiver: {
+      label: "CAREGIVER WORKSPACE", title: "Learn at your own pace.",
+      copy: "Choose a learner, start a session, or review guidance from your care team.",
+      action: "Choose a learner",
+    },
+    guest: {
+      label: "LEARNING WORKSPACE", title: "Learn at your own pace.",
+      copy: "Start a learning session, try a matching activity, or review progress with your care team.",
+      action: "Go to session",
+    },
+  }[role ?? "guest"];
+  workspaceLabel.textContent = view.label;
+  workspaceTitle.textContent = view.title;
+  workspaceCopy.textContent = view.copy;
+  mainWorkspaceLink.textContent = view.action;
+  mainWorkspaceLink.href = user ? "#accounts-card" : "#learning-session";
+  secondWorkspaceLink.textContent = user ? "Go to session" : "Activities & progress";
+  secondWorkspaceLink.href = user ? "#learning-session" : "#accounts-card";
+  const clinician = role === "clinician";
+  secondWorkspaceLink.hidden = clinician;
+  sessionNavigation.hidden = clinician;
+  sessionShortcut.hidden = clinician;
+  sessionCard.hidden = clinician;
+  for (const title of ["observations-title", "notes-title", "agent-title"]) {
+    document.getElementById(title)?.closest("section")?.toggleAttribute(
+      "hidden", clinician || (role === "patient" && title !== "observations-title"),
+    );
+  }
+  if (user && workspaceCards.firstElementChild !== accountsCard) workspaceCards.prepend(accountsCard);
+  if (!user && workspaceCards.lastElementChild !== accountsCard) workspaceCards.append(accountsCard);
 }
 
 async function refreshAccountState(): Promise<void> {
   if (!authConfigured) {
     currentUser = null;
+    renderWorkspace(null);
     elements.authForms.hidden = true;
     elements.workspaceAccount.hidden = true;
     elements.accountPill.textContent = "Local only";
     elements.authStatus.textContent =
-      "Cloud accounts & clinician progress sharing are not configured (DATABASE_URL unset). Local session, camera, and notes still work.";
+      "Cloud accounts are unavailable because this deployment has no account service configured. Local sessions, camera, and notes are available.";
     elements.authStatus.dataset.state = "unavailable";
     return;
   }
 
   try {
-    currentUser = await getCurrentAccountUser();
+    const user = await getCurrentAccountUser();
+    if (currentUser?.id !== user?.id) {
+      clearLearnerWorkspace();
+      resetLearnerSession();
+      learnersCache = [];
+      elements.learnerSelect.replaceChildren();
+    }
+    currentUser = user;
+    renderWorkspace(user);
     if (!currentUser) {
       elements.authForms.hidden = false;
       elements.workspaceAccount.hidden = true;
@@ -742,21 +828,22 @@ async function refreshAccountState(): Promise<void> {
 
     elements.authForms.hidden = true;
     elements.workspaceAccount.hidden = false;
-    const roleLabel = currentUser.role === "clinician" ? "Clinician" : "Caregiver";
+    const roleLabel = { clinician: "Clinician", caregiver: "Caregiver", patient: "Child" }[currentUser.role];
     elements.accountPill.textContent = `${currentUser.name} (${roleLabel})`;
     elements.userAvatar.textContent = currentUser.name.slice(0, 1).toUpperCase();
     elements.authRoleBadge.textContent = `${roleLabel} · No video saved`;
     elements.accountUserLabel.textContent = `Signed in as ${currentUser.name} (${roleLabel})`;
-    elements.caregiverControls.hidden = currentUser.role !== "caregiver";
+    elements.caregiverControls.hidden = currentUser.role === "clinician";
     elements.clinicianControls.hidden = currentUser.role !== "clinician";
     elements.authStatus.textContent =
       currentUser.role === "clinician"
         ? "Clinician view: review shared descriptive session summaries (raw video is never stored)."
-        : "Caregiver view: save non-video session summaries and share a code with your clinician.";
+        : "Choose a learner to play an activity, save session observations, or read clinician guidance.";
     elements.authStatus.dataset.state = "ready";
     await loadLearners();
   } catch {
-    elements.authStatus.textContent = "Account service is temporarily unavailable.";
+    elements.authForms.hidden = currentUser !== null;
+    elements.authStatus.textContent = "Account service is temporarily unavailable. Try signing in again.";
     elements.authStatus.dataset.state = "error";
   }
 }
@@ -765,35 +852,52 @@ elements.tabLogin.addEventListener("click", () => setAuthMode("login"));
 elements.tabRegister.addEventListener("click", () => setAuthMode("register"));
 elements.authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const result =
-    authMode === "register"
-      ? await registerAccount({
-          name: elements.authName.value,
-          role: elements.authRole.value as "caregiver" | "clinician",
-          email: elements.authEmail.value,
-          password: elements.authPassword.value,
-        })
-      : await loginAccount({
-          email: elements.authEmail.value,
-          password: elements.authPassword.value,
-        });
-  if (!result.ok) {
-    elements.authStatus.textContent = result.error ?? "Authentication failed.";
+  if (elements.authSubmit.disabled) return;
+  elements.authSubmit.disabled = true;
+  try {
+    const result =
+      authMode === "register"
+        ? await registerAccount({
+            name: elements.authName.value,
+            role: elements.authRole.value as AccountUser["role"],
+            email: elements.authEmail.value,
+            password: elements.authPassword.value,
+          })
+        : await loginAccount({
+            email: elements.authEmail.value,
+            password: elements.authPassword.value,
+          });
+    if (!result.ok) {
+      elements.authStatus.textContent = result.error ?? "Authentication failed.";
+      elements.authStatus.dataset.state = "error";
+      return;
+    }
+    elements.authPassword.value = "";
+    if ("message" in result && typeof result.message === "string" && result.message) {
+      elements.authStatus.textContent = result.message;
+      elements.authStatus.dataset.state = "ready";
+      return;
+    }
+    await refreshAccountState();
+  } catch {
+    elements.authStatus.textContent = "Could not reach the account service. Try again.";
     elements.authStatus.dataset.state = "error";
-    return;
+  } finally {
+    elements.authSubmit.disabled = false;
   }
-  elements.authPassword.value = "";
-  if ("message" in result && typeof result.message === "string" && result.message) {
-    elements.authStatus.textContent = result.message;
-    elements.authStatus.dataset.state = "ready";
-    return;
-  }
-  await refreshAccountState();
 });
 
 elements.authLogout.addEventListener("click", async () => {
-  await logoutAccount();
-  await refreshAccountState();
+  elements.authLogout.disabled = true;
+  try {
+    await logoutAccount();
+    await refreshAccountState();
+  } catch {
+    elements.authStatus.textContent = "Could not sign out. Try again.";
+    elements.authStatus.dataset.state = "error";
+  } finally {
+    elements.authLogout.disabled = false;
+  }
 });
 
 elements.createLearnerForm.addEventListener("submit", async (event) => {
@@ -821,30 +925,58 @@ elements.claimLearnerForm.addEventListener("submit", async (event) => {
   await loadLearners();
 });
 
-elements.learnerSelect.addEventListener("change", () => void loadSelectedLearnerProgress());
+function resetLearnerSession(): void {
+  sessionStartedAt = null;
+  sessionElapsedMs = 0;
+  blinkCounter = new BlinkCounter();
+  observations = new ObservationWindow();
+  poseSmoother = new PoseSmoother();
+  setSessionActive(false);
+  elements.timer.textContent = "00:00";
+}
+
+elements.learnerSelect.addEventListener("change", () => {
+  clearLearnerWorkspace();
+  resetLearnerSession();
+  void loadSelectedLearnerProgress();
+});
 
 elements.saveSessionSummary.addEventListener("click", async () => {
   const learnerId = elements.learnerSelect.value;
-  if (!learnerId || !currentUser) return;
+  if (!learnerId || !currentUser || elements.saveSessionSummary.disabled) return;
   const activeMs = sessionStartedAt !== null ? performance.now() - sessionStartedAt : 0;
   const durationSeconds = Math.max(0, Math.round((sessionElapsedMs + activeMs) / 1_000));
+  if (durationSeconds === 0) {
+    showToast("Start a session with this learner before saving a summary.");
+    return;
+  }
   const steadyForwardSeconds = Math.min(durationSeconds, observations.steadyDurationSeconds);
   const approximateBlinkCount = blinkCounter.hasEyeSamples ? blinkCounter.blinkCount : null;
   const signalQuality = elements.qualityBadge.dataset.quality ?? "idle";
 
-  const result = await saveLearnerSessionSummary(currentUser, learnerId, {
-    durationSeconds,
-    steadyForwardSeconds,
-    approximateBlinkCount,
-    signalQuality,
-    notes: elements.notes.value,
-  });
-  if (!result.ok) {
-    showToast(result.error ?? "Could not save session summary.");
-    return;
+  const user = currentUser;
+  elements.saveSessionSummary.disabled = true;
+  try {
+    const result = await saveLearnerSessionSummary(user, learnerId, {
+      durationSeconds,
+      steadyForwardSeconds,
+      approximateBlinkCount,
+      signalQuality,
+      notes: "",
+    });
+    if (currentUser?.id !== user.id || elements.learnerSelect.value !== learnerId) return;
+    if (!result.ok) {
+      showToast(result.error ?? "Could not save session summary.");
+      return;
+    }
+    resetLearnerSession();
+    showToast("Session summary saved.");
+    await loadSelectedLearnerProgress();
+  } catch {
+    showToast("Could not save session summary. Try again.");
+  } finally {
+    elements.saveSessionSummary.disabled = false;
   }
-  showToast("Descriptive session summary saved (no video stored).");
-  await loadSelectedLearnerProgress();
 });
 
 elements.exportLearner.addEventListener("click", async () => {

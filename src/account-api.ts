@@ -1,10 +1,12 @@
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabaseClient } from "./supabase";
 
 export interface AccountUser {
   id: string;
   email: string;
   name: string;
-  role: "caregiver" | "clinician";
+  role: "caregiver" | "patient" | "clinician";
+  clinicianVerified?: boolean;
 }
 
 export interface AccountLearner {
@@ -45,25 +47,33 @@ const PROGRESS_DISCLAIMER =
   "Descriptive session summary only. Camera cues are approximate proxies and do not measure attention, understanding, or clinical status.";
 
 function generateShareCode(): string {
-  const bytes = new Uint8Array(4);
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
     .join("")
     .toUpperCase();
 }
 
-function mapSupabaseUser(user: { id: string; email?: string; user_metadata?: Record<string, unknown> }): AccountUser {
+function mapSupabaseUser(user: {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+}): AccountUser {
   const meta = user.user_metadata ?? {};
-  const role = meta.role === "clinician" ? "clinician" : "caregiver";
+  const role = meta.role === "clinician" || meta.role === "patient" ? meta.role : "caregiver";
   const name = typeof meta.name === "string" && meta.name.trim() ? meta.name.trim() : (user.email ?? "Educator");
-  return { id: user.id, email: user.email ?? "", name, role };
+  return {
+    id: user.id, email: user.email ?? "", name, role,
+    clinicianVerified: user.app_metadata?.focusflow_clinician_verified === true,
+  };
 }
 
-function formatSupabaseError(message: string): string {
-  if (message.includes("relation") && message.includes("does not exist")) {
-    return "Run supabase/schema.sql in Supabase SQL Editor to enable learner progress tables.";
+function formatSupabaseError(error: { code?: string; message: string }): string {
+  if (["PGRST202", "PGRST205", "42P01", "42P17"].includes(error.code ?? "")) {
+    return "The learner database needs setup. Run the current supabase/schema.sql in the Supabase SQL Editor.";
   }
-  return message;
+  return error.message;
 }
 
 export function isAnyAuthConfigured(serverAuthConfigured: boolean): boolean {
@@ -73,7 +83,8 @@ export function isAnyAuthConfigured(serverAuthConfigured: boolean): boolean {
 export async function getCurrentAccountUser(): Promise<AccountUser | null> {
   if (supabaseClient) {
     const { data, error } = await supabaseClient.auth.getUser();
-    if (error || !data.user) return null;
+    if (error && !isAuthSessionMissingError(error)) throw error;
+    if (!data.user) return null;
     return mapSupabaseUser(data.user);
   }
   const res = await fetch("/api/auth/me", { headers: { Accept: "application/json" } });
@@ -84,7 +95,7 @@ export async function getCurrentAccountUser(): Promise<AccountUser | null> {
 
 export async function registerAccount(input: {
   name: string;
-  role: "caregiver" | "clinician";
+  role: AccountUser["role"];
   email: string;
   password: string;
 }): Promise<{ ok: boolean; error?: string; message?: string }> {
@@ -92,7 +103,10 @@ export async function registerAccount(input: {
     const { data, error } = await supabaseClient.auth.signUp({
       email: input.email.trim(),
       password: input.password,
-      options: { data: { name: input.name.trim(), role: input.role } },
+      options: {
+        data: { name: input.name.trim(), role: input.role },
+        emailRedirectTo: window.location.origin,
+      },
     });
     if (error) return { ok: false, error: error.message };
     if (!data.session) {
@@ -100,6 +114,7 @@ export async function registerAccount(input: {
     }
     return { ok: true };
   }
+  if (input.role === "patient") return { ok: false, error: "Child accounts require the Supabase account service." };
   const res = await fetch("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -131,10 +146,12 @@ export async function loginAccount(input: {
 
 export async function logoutAccount(): Promise<void> {
   if (supabaseClient) {
-    await supabaseClient.auth.signOut();
+    const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+    if (error) throw error;
     return;
   }
-  await fetch("/api/auth/logout", { method: "POST" });
+  const response = await fetch("/api/auth/logout", { method: "POST" });
+  if (!response.ok) throw new Error("Could not sign out.");
 }
 
 export async function fetchLearners(user: AccountUser): Promise<AccountLearner[]> {
@@ -143,7 +160,7 @@ export async function fetchLearners(user: AccountUser): Promise<AccountLearner[]
       .from("learner_profiles")
       .select("id, owner_user_id, learner_code, share_code, created_at")
       .order("created_at", { ascending: false });
-    if (error) throw new Error(formatSupabaseError(error.message));
+    if (error) throw new Error(formatSupabaseError(error));
     return (data ?? []).map((row) => ({
       id: row.id as string,
       learnerCode: row.learner_code as string,
@@ -171,7 +188,7 @@ export async function createLearnerProfile(
       learner_code: trimmed,
       share_code: generateShareCode(),
     });
-    return error ? { ok: false, error: formatSupabaseError(error.message) } : { ok: true };
+    return error ? { ok: false, error: formatSupabaseError(error) } : { ok: true };
   }
   const res = await fetch("/api/learners", {
     method: "POST",
@@ -187,7 +204,7 @@ export async function claimLearnerShareCode(shareCode: string): Promise<{ ok: bo
     const { data, error } = await supabaseClient.rpc("claim_learner_by_share_code", {
       p_share_code: shareCode.trim(),
     });
-    if (error) return { ok: false, error: formatSupabaseError(error.message) };
+    if (error) return { ok: false, error: formatSupabaseError(error) };
     if (!Array.isArray(data) || data.length === 0) {
       return { ok: false, error: "No learner matched that share code." };
     }
@@ -212,7 +229,7 @@ export async function fetchLearnerProgress(
       .select("id, owner_user_id, learner_code, share_code")
       .eq("id", learnerId)
       .single();
-    if (lErr || !lRow) throw new Error(formatSupabaseError(lErr?.message ?? "Learner not found."));
+    if (lErr || !lRow) throw new Error(lErr ? formatSupabaseError(lErr) : "Learner not found.");
 
     const isOwner = lRow.owner_user_id === user.id;
     const learner: AccountLearner = {
@@ -228,7 +245,7 @@ export async function fetchLearnerProgress(
       .eq("learner_id", learnerId)
       .order("created_at", { ascending: false })
       .limit(20);
-    if (sErr) throw new Error(formatSupabaseError(sErr.message));
+    if (sErr) throw new Error(formatSupabaseError(sErr));
 
     const recentSessions: SavedSessionSummary[] = (sRows ?? []).map((r) => ({
       id: r.id as string,
@@ -251,10 +268,11 @@ export async function fetchLearnerProgress(
 
     let sharedClinicians: SharedClinician[] | null = null;
     if (isOwner) {
-      const { data: cRows } = await supabaseClient
+      const { data: cRows, error: cErr } = await supabaseClient
         .from("clinician_access")
         .select("clinician_user_id, clinician_name, clinician_email")
         .eq("learner_id", learnerId);
+      if (cErr) throw new Error(formatSupabaseError(cErr));
       sharedClinicians = (cRows ?? []).map((c) => ({
         clinicianUserId: c.clinician_user_id as string,
         name: (c.clinician_name as string) || "Clinician",
@@ -306,7 +324,7 @@ export async function saveLearnerSessionSummary(
       signal_quality: payload.signalQuality,
       notes: payload.notes.trim(),
     });
-    return error ? { ok: false, error: formatSupabaseError(error.message) } : { ok: true };
+    return error ? { ok: false, error: formatSupabaseError(error) } : { ok: true };
   }
   const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/sessions`, {
     method: "POST",
@@ -328,12 +346,11 @@ export async function deleteLearnerSessionSummary(sessionId: string): Promise<bo
 
 export async function revokeLearnerClinician(learnerId: string, clinicianUserId: string): Promise<boolean> {
   if (supabaseClient) {
-    const { error } = await supabaseClient
-      .from("clinician_access")
-      .delete()
-      .eq("learner_id", learnerId)
-      .eq("clinician_user_id", clinicianUserId);
-    return !error;
+    const { data, error } = await supabaseClient.rpc("revoke_learner_clinician", {
+      p_learner_id: learnerId,
+      p_clinician_user_id: clinicianUserId,
+    });
+    return !error && data === true;
   }
   const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/clinicians/${encodeURIComponent(clinicianUserId)}`, {
     method: "DELETE",

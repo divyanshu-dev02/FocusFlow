@@ -7,10 +7,11 @@
       name="description"
       content="A gentle, educator-led space for observing learning sessions."
     />
-    <meta name="theme-color" content="#f6f7f4" />
+    <meta name="theme-color" content="#f5f6f0" />
     <title>FocusFlow — Learning session</title>
   </head>
   <body>
+    <a class="skip-link" href="#workspace">Skip to workspace</a>
     <div id="app">
       <header class="topbar">
         <a class="brand" href="/" aria-label="FocusFlow home">
@@ -23,34 +24,36 @@
           </span>
           <span>focus<span class="brand-light">flow</span></span>
         </a>
+        <nav class="topbar-nav" aria-label="Workspace">
+          <a href="#learning-session" id="session-nav">Session</a>
+          <a href="#accounts-card" id="progress-nav">Activities &amp; progress</a>
+        </nav>
         <div class="topbar-right">
-          <span class="privacy-tag">
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2m-8 0h9v7h-9z" />
-            </svg>
-            Camera stays local
-          </span>
           <a class="account-pill" id="account-pill" href="#accounts-card">Sign in</a>
           <span class="avatar" id="user-avatar" aria-hidden="true">E</span>
         </div>
       </header>
 
-      <main>
+      <main id="workspace">
         <section class="welcome-row">
-          <div>
-            <div class="eyebrow"><span class="eyebrow-dot"></span> EDUCATOR WORKSPACE</div>
-            <h1>A little more <span>understanding.</span></h1>
-            <p class="welcome-copy">Notice patterns together. Let the learner set the pace.</p>
+          <div class="welcome-content">
+            <div class="eyebrow" id="workspace-label">LEARNING WORKSPACE</div>
+            <h1 id="workspace-title">Learn at your own pace.</h1>
+            <p class="welcome-copy" id="workspace-copy">Start a learning session, try a matching activity, or review progress with your care team.</p>
+            <div class="welcome-actions">
+              <a class="button button-primary" href="#learning-session" id="primary-workspace-link">Go to session</a>
+              <a class="button button-secondary" href="#accounts-card" id="secondary-workspace-link">Activities &amp; progress</a>
+            </div>
           </div>
           <div class="date-chip" id="today-label"></div>
         </section>
 
         <section class="session-layout" aria-label="Learning session workspace">
-          <div class="main-column">
-            <section class="card session-card" aria-labelledby="session-title">
+          <div class="main-column" id="workspace-cards">
+            <section class="card session-card" id="learning-session" aria-labelledby="session-title">
               <div class="session-heading">
                 <div>
-                  <div class="section-kicker">TODAY'S CHECK-IN</div>
+                  <div class="section-kicker">OPTIONAL CAMERA</div>
                   <h2 id="session-title">Learning session</h2>
                 </div>
                 <span class="session-status" id="session-status">
@@ -69,7 +72,7 @@
                       </svg>
                     </span>
                     <strong>Your camera stays on this device</strong>
-                    <span>Start a session whenever it feels right.</span>
+                    <span>You can start a session with the camera off.</span>
                   </div>
                   <div class="camera-live-label" id="camera-live-label" aria-live="polite" hidden>
                     <span class="status-dot"></span> Camera on · processed here
@@ -108,7 +111,7 @@
             <section class="card observations-card" aria-labelledby="observations-title">
               <div class="card-heading">
                 <div>
-                  <div class="section-kicker">GENTLE OBSERVATIONS</div>
+                  <div class="section-kicker">CAMERA CUES</div>
                   <h2 id="observations-title">What we're noticing</h2>
                 </div>
                 <span class="signal-quality" id="signal-quality">
@@ -168,7 +171,7 @@
             <section class="card notes-card" aria-labelledby="notes-title">
               <div class="notes-heading">
                 <div>
-                  <div class="section-kicker">YOUR PERSPECTIVE MATTERS</div>
+                  <div class="section-kicker">PRIVATE TO THIS BROWSER</div>
                   <h2 id="notes-title">Educator notes</h2>
                 </div>
                 <button class="clear-notes-button" id="clear-notes" type="button">Clear notes</button>
@@ -288,12 +291,12 @@
               <div class="agent-heading">
                 <div>
                   <div class="section-kicker">CAREGIVER &amp; CLINICIAN ACCESS</div>
-                  <h2 id="accounts-title">Session summaries &amp; progress</h2>
+                  <h2 id="accounts-title">Activities &amp; progress</h2>
                 </div>
                 <span class="agent-tag" id="auth-role-badge">No video saved</span>
               </div>
               <p class="agent-intro">
-                Caregivers can save non-video session summaries (duration, notes, approximate cues) and share a pseudonymized learner code with a clinician.
+                Save activities and session summaries, or use a share code to work with a clinician.
               </p>
               <p class="agent-status" id="auth-status" role="status" aria-live="polite">Checking account service…</p>
 
@@ -305,12 +308,13 @@
                 <form id="auth-form" class="auth-form">
                   <div class="auth-field" id="auth-name-wrap" hidden>
                     <label class="agent-label" for="auth-name">Your name</label>
-                    <input id="auth-name" type="text" maxlength="80" autocomplete="name" placeholder="Dr. Patel or Maya" />
+                    <input id="auth-name" type="text" maxlength="80" autocomplete="name" placeholder="Your display name" />
                   </div>
                   <div class="auth-field" id="auth-role-wrap" hidden>
                     <label class="agent-label" for="auth-role">Account role</label>
                     <select id="auth-role" class="agent-select">
                       <option value="caregiver">Caregiver / Educator</option>
+                      <option value="patient" id="patient-account-option" hidden disabled>Child / Patient (guardian-managed)</option>
                       <option value="clinician">Clinician / Doctor</option>
                     </select>
                   </div>
@@ -334,7 +338,7 @@
 
                 <div class="learner-controls" id="caregiver-controls" hidden>
                   <form id="create-learner-form" class="inline-form">
-                    <label class="sr-only" for="new-learner-code">Pseudonymized learner code</label>
+                    <label class="sr-only" for="new-learner-code">Learner code</label>
                     <input id="new-learner-code" type="text" maxlength="32" placeholder="Learner code (e.g. L-104)" required />
                     <button class="agent-secondary-action" type="submit">Add learner</button>
                   </form>
@@ -343,7 +347,7 @@
                 <div class="learner-controls" id="clinician-controls" hidden>
                   <form id="claim-learner-form" class="inline-form">
                     <label class="sr-only" for="claim-share-code">Caregiver share code</label>
-                    <input id="claim-share-code" type="text" maxlength="16" placeholder="Enter caregiver share code" required />
+                    <input id="claim-share-code" type="text" maxlength="32" placeholder="Enter caregiver share code" required />
                     <button class="agent-secondary-action" type="submit">Link learner</button>
                   </form>
                 </div>
@@ -359,6 +363,30 @@
                   <button class="agent-secondary-action" id="export-learner" type="button">Export JSON</button>
                   <button class="agent-secondary-action" id="delete-learner" type="button">Delete learner</button>
                 </div>
+
+                <section class="learner-workspace" id="learner-workspace" aria-labelledby="learner-workspace-title" hidden>
+                  <h3 id="learner-workspace-title">Activities and clinician guidance</h3>
+                  <div id="learner-activity">
+                    <h4>Shape Match</h4>
+                    <p>Match three shapes at your own pace. You can take a break whenever you like.</p>
+                    <div class="activity-actions">
+                      <button class="button button-primary" id="activity-start" type="button">Play Shape Match</button>
+                      <button class="button button-secondary" id="activity-stop" type="button" hidden>Stop activity</button>
+                      <button class="button button-primary" id="activity-save" type="button" hidden>Save completion</button>
+                    </div>
+                    <p id="activity-prompt" role="status"></p>
+                    <div class="activity-actions" id="activity-options"></div>
+                  </div>
+                  <p id="activity-count"></p>
+                  <h4>Clinician guidance</h4>
+                  <ul class="guidance-list" id="learner-guidance-list"></ul>
+                  <form id="learner-guidance-form" hidden>
+                    <label class="agent-label" for="learner-guidance-input">Suggested next activity or adjustment</label>
+                    <textarea class="agent-context" id="learner-guidance-input" maxlength="1000" required></textarea>
+                    <button class="button button-secondary" type="submit">Send guidance</button>
+                  </form>
+                  <p id="learner-workspace-status" role="status"></p>
+                </section>
 
                 <div id="shared-clinicians-wrap" class="shared-clinicians" hidden></div>
 
@@ -388,49 +416,31 @@
             </section>
           </div>
 
-          <aside class="side-column" aria-label="Session guidance">
-            <section class="card learner-card">
-              <div class="learner-card-top">
-                <div class="learner-avatar" aria-hidden="true">L</div>
-                <div>
-                  <span class="section-kicker">LEARNER</span>
-                  <h2>Today</h2>
-                </div>
-                <span class="icon-button" aria-hidden="true">···</span>
-              </div>
-              <div class="learner-divider"></div>
-              <div class="session-intention">
-                <span class="intention-icon" aria-hidden="true">✦</span>
-                <div>
-                  <span class="section-kicker">A GENTLE REMINDER</span>
-                  <p>Every learner communicates in their own way. Follow their cues.</p>
-                </div>
-              </div>
-            </section>
-
-            <section class="card guide-card">
-              <div class="guide-icon" aria-hidden="true">☼</div>
-              <div class="section-kicker">A NOTE FOR TODAY</div>
-              <h2>Connection before measurement.</h2>
-              <p>Offer a comfortable setup, invite participation, and keep breaks easy to take.</p>
-              <div class="guide-divider"></div>
-              <div class="guide-foot">
-                <span class="guide-sun" aria-hidden="true">✺</span>
-                <span>Small moments count.</span>
-              </div>
-            </section>
-
-            <section class="support-card">
-              <div class="support-flower" aria-hidden="true">✿</div>
-              <p>Camera not right today?</p>
-              <span>You can still have a session and add notes without it.</span>
+          <aside class="side-column" aria-label="Workspace shortcuts">
+            <nav class="card workspace-shortcuts" aria-label="Jump to">
+              <h2>Jump to</h2>
+              <a class="shortcut" href="#learning-session" id="shortcut-session">
+                <span class="shortcut-icon" aria-hidden="true">◷</span>
+                <span><strong>Learning session</strong><small>Timer and optional camera</small></span>
+              </a>
+              <a class="shortcut" href="#accounts-card">
+                <span class="shortcut-icon" aria-hidden="true">◇</span>
+                <span><strong>Activities &amp; progress</strong><small>Shape Match and saved summaries</small></span>
+              </a>
+              <a class="shortcut" href="#accounts-card">
+                <span class="shortcut-icon" aria-hidden="true">↗</span>
+                <span><strong>Clinician guidance</strong><small>Review suggestions from your care team</small></span>
+              </a>
+            </nav>
+            <section class="workspace-privacy">
+              <h2>You control the camera</h2>
+              <p>Video stays on this device. Sharing a session summary is a separate action.</p>
             </section>
           </aside>
         </section>
       </main>
       <footer class="footer">
         <span>FocusFlow is a learning-support tool, not a diagnostic system.</span>
-        <span>Made for noticing, together <span class="footer-heart" aria-hidden="true">♥</span></span>
       </footer>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>

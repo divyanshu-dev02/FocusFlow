@@ -76,6 +76,18 @@ describe("educator-support agent contract", () => {
     expect(extractChatCompletionReflection({ choices: [{ message: { content: '{"suggestions":[]}' } }] })).toBeNull();
   });
 
+  it("keeps the first three suggestions when Groq returns more", () => {
+    const suggestions = Array.from({ length: 5 }, (_, index) => ({
+      title: `Option ${index + 1}`,
+      detail: "Preview the next activity.",
+    }));
+    const content = JSON.stringify({ ...reflection, suggestions });
+    expect(extractChatCompletionReflection({ choices: [{ message: { content } }] })).toEqual({
+      ...reflection,
+      suggestions: suggestions.slice(0, 3),
+    });
+  });
+
   it("parses structured responses and rejects malformed provider output", () => {
     expect(
       extractAgentReflection({

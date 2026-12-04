@@ -75,6 +75,13 @@ describe("camera cue helpers", () => {
     detector.addSample(0.05, 1_900);
     detector.addSample(0.3, 2_000);
     expect(detector.blinkCount).toBe(1);
+    expect(detector.averageBlinkDurationMs).toBe(200);
+    expect(detector.blinksPerObservedMinute).toBeNull();
+
+    detector.addSample(0.05, 2_100);
+    detector.addSample(null, 2_200);
+    detector.addSample(0.3, 2_300);
+    expect(detector.blinkCount).toBe(1);
   });
 
   it("counts steady forward-facing time but clears dwell across long gaps or turns", () => {
