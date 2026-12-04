@@ -6,6 +6,26 @@ import {
   PoseSmoother,
   poseFromTransformationMatrix,
 } from "./signals";
+import {
+  claimLearnerShareCode,
+  createLearnerProfile,
+  deleteLearnerProfile,
+  deleteLearnerSessionSummary,
+  exportLearnerJson,
+  fetchLearnerProgress,
+  fetchLearners,
+  getCurrentAccountUser,
+  isAnyAuthConfigured,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  revokeLearnerClinician,
+  saveLearnerSessionSummary,
+  type AccountLearner,
+  type AccountUser,
+  type ProgressData,
+  type SharedClinician,
+} from "./account-api";
 import "./style.css";
 
 interface AgentSuggestion {
@@ -21,47 +41,6 @@ interface AgentReflection {
 
 interface ApiError {
   error?: string;
-}
-
-interface AccountUser {
-  id: string;
-  email: string;
-  name: string;
-  role: "caregiver" | "clinician";
-}
-
-interface AccountLearner {
-  id: string;
-  learnerCode: string;
-  shareCode: string;
-  accessRole: "owner" | "clinician";
-}
-
-interface SharedClinician {
-  clinicianUserId: string;
-  name: string;
-  email: string;
-}
-
-interface SavedSessionSummary {
-  id: string;
-  durationSeconds: number;
-  steadyForwardSeconds: number;
-  approximateBlinkCount: number | null;
-  signalQuality: string;
-  notes: string;
-  createdAt: string;
-}
-
-interface ProgressData {
-  learnerId: string;
-  learnerCode: string;
-  totalSessions: number;
-  averageDurationSeconds: number;
-  averageSteadyForwardSeconds: number;
-  averageBlinkCount: number | null;
-  disclaimer: string;
-  recentSessions: SavedSessionSummary[];
 }
 
 const MODEL_URL =
@@ -523,7 +502,7 @@ async function checkAgentAvailability(): Promise<void> {
     const status: { agentConfigured?: boolean; providerLabel?: string | null; authConfigured?: boolean } =
       await response.json();
     agentReady = status.agentConfigured === true;
-    authConfigured = status.authConfigured === true;
+    authConfigured = isAnyAuthConfigured(status.authConfigured === true);
     const providerLabel = typeof status.providerLabel === "string" ? status.providerLabel : null;
     updateProviderDisclosure(providerLabel);
     elements.agentStatus.textContent = agentReady
@@ -532,7 +511,7 @@ async function checkAgentAvailability(): Promise<void> {
     elements.agentStatus.dataset.state = agentReady ? "ready" : "unavailable";
   } catch {
     agentReady = false;
-    authConfigured = false;
+    authConfigured = isAnyAuthConfigured(false);
     updateProviderDisclosure(null);
     elements.agentStatus.textContent = "AI companion status is unavailable. The rest of FocusFlow remains usable.";
     elements.agentStatus.dataset.state = "error";
@@ -626,10 +605,7 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
       revokeBtn.className = "agent-secondary-action";
       revokeBtn.textContent = "Revoke";
       revokeBtn.addEventListener("click", async () => {
-        const res = await fetch(`/api/learners/${learner.id}/clinicians/${c.clinicianUserId}`, {
-          method: "DELETE",
-        });
-        if (res.ok) {
+        if (await revokeLearnerClinician(learner.id, c.clinicianUserId)) {
           showToast("Clinician access revoked.");
           await loadSelectedLearnerProgress();
         }
@@ -677,8 +653,7 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
       delBtn.className = "agent-secondary-action";
       delBtn.textContent = "Delete";
       delBtn.addEventListener("click", async () => {
-        const res = await fetch(`/api/sessions/${s.id}`, { method: "DELETE" });
-        if (res.ok) {
+        if (await deleteLearnerSessionSummary(s.id)) {
           showToast("Session summary deleted.");
           await loadSelectedLearnerProgress();
         }
@@ -691,22 +666,14 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
 
 async function loadSelectedLearnerProgress(): Promise<void> {
   const learnerId = elements.learnerSelect.value;
-  if (!learnerId) {
+  if (!learnerId || !currentUser) {
     elements.progressPanel.hidden = true;
     elements.learnerOwnerActions.hidden = true;
     elements.sharedCliniciansWrap.hidden = true;
     return;
   }
   try {
-    const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/progress`, {
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) throw new Error("Could not load learner progress.");
-    const data: {
-      learner: AccountLearner;
-      progress: ProgressData;
-      sharedClinicians: SharedClinician[] | null;
-    } = await res.json();
+    const data = await fetchLearnerProgress(currentUser, learnerId);
     renderProgress(data.progress, data.learner, data.sharedClinicians);
   } catch (error) {
     elements.progressPanel.hidden = true;
@@ -716,10 +683,14 @@ async function loadSelectedLearnerProgress(): Promise<void> {
 }
 
 async function loadLearners(): Promise<void> {
-  const res = await fetch("/api/learners", { headers: { Accept: "application/json" } });
-  if (!res.ok) return;
-  const data: { learners: AccountLearner[] } = await res.json();
-  learnersCache = data.learners;
+  if (!currentUser) return;
+  try {
+    learnersCache = await fetchLearners(currentUser);
+  } catch (error) {
+    elements.authStatus.textContent = error instanceof Error ? error.message : "Could not load learners.";
+    elements.authStatus.dataset.state = "error";
+    return;
+  }
   const previous = elements.learnerSelect.value;
   elements.learnerSelect.replaceChildren();
   if (learnersCache.length === 0) {
@@ -757,10 +728,7 @@ async function refreshAccountState(): Promise<void> {
   }
 
   try {
-    const res = await fetch("/api/auth/me", { headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error("Account check failed.");
-    const data: { user: AccountUser | null } = await res.json();
-    currentUser = data.user;
+    currentUser = await getCurrentAccountUser();
     if (!currentUser) {
       elements.authForms.hidden = false;
       elements.workspaceAccount.hidden = true;
@@ -797,46 +765,43 @@ elements.tabLogin.addEventListener("click", () => setAuthMode("login"));
 elements.tabRegister.addEventListener("click", () => setAuthMode("register"));
 elements.authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
-  const payload =
+  const result =
     authMode === "register"
-      ? {
+      ? await registerAccount({
           name: elements.authName.value,
-          role: elements.authRole.value,
+          role: elements.authRole.value as "caregiver" | "clinician",
           email: elements.authEmail.value,
           password: elements.authPassword.value,
-        }
-      : { email: elements.authEmail.value, password: elements.authPassword.value };
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const body: { error?: string } = await res.json();
-  if (!res.ok) {
-    elements.authStatus.textContent = body.error ?? "Authentication failed.";
+        })
+      : await loginAccount({
+          email: elements.authEmail.value,
+          password: elements.authPassword.value,
+        });
+  if (!result.ok) {
+    elements.authStatus.textContent = result.error ?? "Authentication failed.";
     elements.authStatus.dataset.state = "error";
     return;
   }
   elements.authPassword.value = "";
+  if ("message" in result && typeof result.message === "string" && result.message) {
+    elements.authStatus.textContent = result.message;
+    elements.authStatus.dataset.state = "ready";
+    return;
+  }
   await refreshAccountState();
 });
 
 elements.authLogout.addEventListener("click", async () => {
-  await fetch("/api/auth/logout", { method: "POST" });
+  await logoutAccount();
   await refreshAccountState();
 });
 
 elements.createLearnerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const res = await fetch("/api/learners", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ learnerCode: elements.newLearnerCode.value }),
-  });
-  const body: { error?: string } = await res.json();
-  if (!res.ok) {
-    showToast(body.error ?? "Could not add learner.");
+  if (!currentUser) return;
+  const result = await createLearnerProfile(currentUser, elements.newLearnerCode.value);
+  if (!result.ok) {
+    showToast(result.error ?? "Could not add learner.");
     return;
   }
   elements.newLearnerCode.value = "";
@@ -846,14 +811,9 @@ elements.createLearnerForm.addEventListener("submit", async (event) => {
 
 elements.claimLearnerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const res = await fetch("/api/learners/claim", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ shareCode: elements.claimShareCode.value }),
-  });
-  const body: { error?: string } = await res.json();
-  if (!res.ok) {
-    showToast(body.error ?? "Could not link learner.");
+  const result = await claimLearnerShareCode(elements.claimShareCode.value);
+  if (!result.ok) {
+    showToast(result.error ?? "Could not link learner.");
     return;
   }
   elements.claimShareCode.value = "";
@@ -865,27 +825,22 @@ elements.learnerSelect.addEventListener("change", () => void loadSelectedLearner
 
 elements.saveSessionSummary.addEventListener("click", async () => {
   const learnerId = elements.learnerSelect.value;
-  if (!learnerId) return;
+  if (!learnerId || !currentUser) return;
   const activeMs = sessionStartedAt !== null ? performance.now() - sessionStartedAt : 0;
   const durationSeconds = Math.max(0, Math.round((sessionElapsedMs + activeMs) / 1_000));
   const steadyForwardSeconds = Math.min(durationSeconds, observations.steadyDurationSeconds);
   const approximateBlinkCount = blinkCounter.hasEyeSamples ? blinkCounter.blinkCount : null;
   const signalQuality = elements.qualityBadge.dataset.quality ?? "idle";
 
-  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/sessions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      durationSeconds,
-      steadyForwardSeconds,
-      approximateBlinkCount,
-      signalQuality,
-      notes: elements.notes.value,
-    }),
+  const result = await saveLearnerSessionSummary(currentUser, learnerId, {
+    durationSeconds,
+    steadyForwardSeconds,
+    approximateBlinkCount,
+    signalQuality,
+    notes: elements.notes.value,
   });
-  const body: { error?: string } = await res.json();
-  if (!res.ok) {
-    showToast(body.error ?? "Could not save session summary.");
+  if (!result.ok) {
+    showToast(result.error ?? "Could not save session summary.");
     return;
   }
   showToast("Descriptive session summary saved (no video stored).");
@@ -894,10 +849,10 @@ elements.saveSessionSummary.addEventListener("click", async () => {
 
 elements.exportLearner.addEventListener("click", async () => {
   const learnerId = elements.learnerSelect.value;
-  if (!learnerId) return;
-  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}/export`);
-  if (!res.ok) return;
-  const blob = new Blob([await res.text()], { type: "application/json" });
+  if (!learnerId || !currentUser) return;
+  const exported = await exportLearnerJson(currentUser, learnerId);
+  if (!exported) return;
+  const blob = new Blob([exported], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -909,8 +864,7 @@ elements.exportLearner.addEventListener("click", async () => {
 elements.deleteLearner.addEventListener("click", async () => {
   const learnerId = elements.learnerSelect.value;
   if (!learnerId) return;
-  const res = await fetch(`/api/learners/${encodeURIComponent(learnerId)}`, { method: "DELETE" });
-  if (res.ok) {
+  if (await deleteLearnerProfile(learnerId)) {
     showToast("Learner and saved summaries deleted.");
     await loadLearners();
   }
