@@ -1,13 +1,16 @@
 # FocusFlow
 
-FocusFlow is an educator-led learning-support app. It can help educators record their own observations, reflect on a learning session, and explore optional, strengths-based teaching ideas. It is not a diagnostic, attention-scoring, or learner-monitoring system.
+FocusFlow is a learning-support app for children, caregivers, educators, and clinicians. It helps families run activities at a comfortable pace, save session summaries, and share progress with a care team.
 
-## What works today
+## Using the workspace
 
-- Responsive session workspace with a timer, pause/resume, optional webcam processing, and locally saved educator notes with a clear control.
-- MediaPipe's pretrained Face Landmarker runs in the browser to provide approximate head orientation, broad forward-facing dwell, and blink-like eye movement cues.
-- An optional AI educator companion can suggest low-risk, reversible teaching ideas from a prompt the educator deliberately enters. The educator reviews suggestions; the app never changes an activity automatically.
-- Optional Supabase accounts support learner profiles, clinician sharing, and saved session summaries. Educator notes stay in the browser.
+- **Sign in** in the top bar opens the dedicated account screen. Use **Create account** there to choose a caregiver, guardian-managed child, or clinician account.
+- **Timer** starts or pauses a learning session. The camera is optional. When enabled, MediaPipe processes the video in the browser and shows descriptive head-orientation and blink-like cues.
+- **Activities** opens the learner workspace after sign-in. Caregivers can manage learner profiles and sharing. Children can play Shape Match and choose whether to save a completion. Verified clinicians can review shared sessions and send guidance.
+- **Reports** summarizes up to 20 recent saved sessions for the selected learner. Filter by date range, switch between session time and session count, or select a daily bar to drill into the session table. Use **Print / Save PDF** to open the report in the browser’s print dialog. **View sample report** uses fictional data and requires no account.
+- **Educator notes and AI companion** are available in the Timer view. Notes stay in the browser. The optional AI companion receives a prompt only after the educator enters it, confirms consent, and submits it.
+
+Reports describe session activity and recorded camera signal. Clinical interpretation stays with the learner’s care team.
 
 ## How educators can use it
 
@@ -36,11 +39,11 @@ For the child activity and clinician guidance pilot, see [pilot setup](docs/pilo
 
 ## Set up Supabase accounts
 
-1. In the Supabase project dashboard, open **SQL Editor** and run `supabase/schema.sql` as the project database owner. The script can also be rerun on an existing FocusFlow schema to replace the policies while retaining records.
+1. In the Supabase project dashboard, open **SQL Editor** and run `supabase/schema.sql` followed by `supabase/learner-pilot.sql` as the project database owner. The second script enables saved activities and clinician guidance.
 2. In **Authentication → URL Configuration**, set **Site URL** to the production app origin. Add `http://127.0.0.1:4173` and the production origin to **Redirect URLs** so email confirmation can return to the environment where the user signed up. Keep the Email provider enabled and configure working confirmation email delivery if confirmations are enabled.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in your local `.env` and restart `npm run dev`. Use the project's publishable key.
 4. For Vercel, add those same two variables to the **Production** environment and redeploy so Vite can embed them during the build. For the Groq companion, also set `AI_PROVIDER=groq`, `GROQ_API_KEY`, and `APP_ORIGIN` to the deployed app's HTTPS origin.
-5. Sign in as a test caregiver, create a learner, and save a session summary. With a second test account registered as a clinician, claim the learner using its share code, check that the summary is visible, and verify that revoking access removes it.
+5. Sign in as a test caregiver, create a learner, and save a session summary. Verify a second test account as a clinician using the [pilot setup guide](docs/pilot-setup.md). Claim the learner using its share code, open the learner’s report, and verify that revoking access removes it.
 
 The `authConfigured` health flag describes the optional Node/Postgres fallback configured by `DATABASE_URL`. When Supabase is configured, the frontend uses Supabase Auth and its own RLS-backed tables.
 
@@ -56,7 +59,7 @@ The `authConfigured` health flag describes the optional Node/Postgres fallback c
 ## Privacy and limitations
 
 - Educator notes are kept in this browser's `localStorage`; they are not synced and can be cleared in the notes panel.
-- The MediaPipe JavaScript package is bundled with the app. Its WebAssembly runtime is fetched from jsDelivr and its pretrained face-landmarker model from Google's public static model hosting when camera analysis starts. Those downloads do not receive camera frames.
+- FocusFlow loads the MediaPipe JavaScript package when the camera starts. Its WebAssembly runtime is fetched from jsDelivr and its pretrained face-landmarker model from Google's public static model hosting when camera analysis starts. Those downloads do not receive camera frames.
 - Head direction is not eye gaze; forward-facing time is not visual fixation. Camera cues do not measure engagement, learning, or understanding.
 - Angles and blink-like observations are approximate and can be affected by lighting, camera placement, mobility, assistive devices, and individual differences. Keep educator judgment and learner comfort central.
 

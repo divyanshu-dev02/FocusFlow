@@ -25,37 +25,150 @@
           <span>focus<span class="brand-light">flow</span></span>
         </a>
         <nav class="topbar-nav" aria-label="Workspace">
-          <a href="#learning-session" id="session-nav">Session</a>
-          <a href="#accounts-card" id="progress-nav">Activities &amp; progress</a>
+          <a href="#workspace" data-workspace-view="home">Home</a>
+          <a href="#learning-session" id="session-nav" data-workspace-view="session">Timer</a>
+          <a href="#accounts-card" id="progress-nav" data-workspace-view="activities">Activities</a>
+          <a href="#reports" data-workspace-view="reports">Reports</a>
         </nav>
         <div class="topbar-right">
-          <a class="account-pill" id="account-pill" href="#accounts-card">Sign in</a>
+          <a class="account-pill" id="account-pill" href="#sign-in">Sign in</a>
           <span class="avatar" id="user-avatar" aria-hidden="true">E</span>
         </div>
       </header>
 
       <main id="workspace">
         <div class="workspace-intro" id="workspace-intro">
-          <section class="welcome-row">
+          <section class="welcome-row" id="welcome-panel">
             <div class="welcome-content">
-                <h1 id="workspace-title">Your learning workspace</h1>
-              <p class="welcome-copy" id="workspace-copy">Start an activity or a timed session. Sign in to save and review progress.</p>
+              <h1 id="workspace-title">Small steps for learning</h1>
+              <p class="welcome-copy" id="workspace-copy">A shared space for activities, progress notes, and guidance from your care team.</p>
               <div class="welcome-actions">
-                <a class="button button-primary" href="#learning-session" id="primary-workspace-link">Open session</a>
-                <a class="button button-secondary" href="#accounts-card" id="secondary-workspace-link">Go to account</a>
+                <a class="button button-primary" href="#learning-session" id="primary-workspace-link">Try a session</a>
+                <a class="button button-secondary" href="#accounts-card" id="secondary-workspace-link" hidden>Open session</a>
               </div>
+              <p class="welcome-privacy" id="workspace-privacy">The camera is optional. Video stays on this device.</p>
             </div>
           </section>
           <section class="card progress-card" id="accounts-card" aria-labelledby="accounts-title">
             <div class="agent-heading">
               <div>
-                <h2 id="accounts-title">Your FocusFlow account</h2>
+                <h2 id="accounts-title">Activities</h2>
               </div>
               <span class="agent-tag" id="auth-role-badge">No video saved</span>
             </div>
-            <p class="agent-status" id="auth-status" role="status" aria-live="polite">Checking account service…</p>
+            <p class="agent-status" id="activities-guest">Use Sign in in the top bar to open your activities.</p>
+            <div id="activities-status"></div>
 
-            <div id="auth-forms" hidden>
+            <div id="workspace-account" hidden>
+              <div class="account-bar">
+                <span id="account-user-label"></span>
+                <button class="agent-secondary-action" id="auth-logout" type="button">Sign out</button>
+              </div>
+
+              <div class="learner-controls" id="caregiver-controls" hidden>
+                <form id="create-learner-form" class="inline-form">
+                  <label class="agent-label" for="new-learner-code">New learner code</label>
+                  <input id="new-learner-code" type="text" maxlength="32" placeholder="Example: L-104" required />
+                  <button class="agent-secondary-action" type="submit">Add learner</button>
+                </form>
+              </div>
+
+              <div class="learner-controls" id="clinician-controls" hidden>
+                <form id="claim-learner-form" class="inline-form">
+                  <label class="agent-label" for="claim-share-code">Code from the caregiver</label>
+                  <input id="claim-share-code" type="text" maxlength="32" placeholder="Enter caregiver share code" required />
+                  <button class="agent-secondary-action" type="submit">Link learner</button>
+                </form>
+              </div>
+
+              <div class="learner-select-row">
+                <label class="agent-label" for="learner-select">Learner</label>
+                <select id="learner-select" class="agent-select"></select>
+              </div>
+
+              <div id="learner-owner-actions" class="learner-owner-actions" hidden>
+                <button class="button button-secondary" id="save-session-summary" type="button">Save session summary</button>
+                <details class="learner-management" id="learner-management">
+                  <summary>Sharing &amp; settings</summary>
+                  <div class="learner-settings">
+                    <div class="share-code-row">
+                      <span class="share-code-badge" id="share-code-badge">Share code: —</span>
+                      <button class="agent-secondary-action" id="copy-share-code" type="button">Copy code</button>
+                    </div>
+                    <div id="shared-clinicians-wrap" class="shared-clinicians" hidden></div>
+                    <div class="learner-setting-actions">
+                      <button class="agent-secondary-action" id="export-learner" type="button">Download data</button>
+                      <button class="agent-secondary-action" id="delete-learner" type="button">Delete learner</button>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <section class="learner-workspace" id="learner-workspace" aria-labelledby="learner-workspace-title" hidden>
+                <h3 id="learner-workspace-title">Activities and guidance</h3>
+                <div id="learner-activity">
+                  <div class="game-heading">
+                    <span class="game-mark" aria-hidden="true">★</span>
+                    <div>
+                      <h4>Shape Match</h4>
+                      <p>Find three shapes. Take a break whenever you want.</p>
+                    </div>
+                  </div>
+                  <div class="activity-actions">
+                    <button class="button button-primary" id="activity-start" type="button">Play Shape Match</button>
+                    <button class="button button-secondary" id="activity-stop" type="button" hidden>Stop playing</button>
+                    <button class="button button-primary" id="activity-save" type="button" hidden>Save completion</button>
+                  </div>
+                  <progress id="activity-rounds" max="3" value="0" aria-label="Shapes matched" hidden></progress>
+                  <p id="activity-prompt" role="status"></p>
+                  <div class="activity-actions" id="activity-options"></div>
+                </div>
+                <p id="activity-count"></p>
+                <h4 id="guidance-heading">Guidance from your care team</h4>
+                <ul class="guidance-list" id="learner-guidance-list"></ul>
+                <form id="learner-guidance-form" hidden>
+                  <label class="agent-label" for="learner-guidance-input">Suggested next activity or adjustment</label>
+                  <textarea class="agent-context" id="learner-guidance-input" maxlength="1000" required></textarea>
+                  <button class="button button-primary" type="submit">Send guidance</button>
+                </form>
+                <p id="learner-workspace-status" role="status"></p>
+              </section>
+
+
+              <div id="progress-panel" class="progress-panel" hidden>
+                <h3>Saved sessions</h3>
+                <p class="uncertainty-note" id="progress-disclaimer"></p>
+                <div class="progress-metrics">
+                  <div class="progress-metric">
+                    <span class="tile-label">SESSIONS</span>
+                    <strong id="progress-total-sessions">0</strong>
+                  </div>
+                  <div class="progress-metric">
+                    <span class="tile-label">AVG DURATION</span>
+                    <strong id="progress-avg-duration">00:00</strong>
+                  </div>
+                  <div class="progress-metric">
+                    <span class="tile-label">AVG STEADY FORWARD</span>
+                    <strong id="progress-avg-steady">00:00</strong>
+                  </div>
+                  <div class="progress-metric">
+                    <span class="tile-label">AVG APPROX. BLINKS</span>
+                    <strong id="progress-avg-blinks">—</strong>
+                  </div>
+                </div>
+                <div id="progress-sessions-list" class="progress-sessions-list"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card auth-screen" id="sign-in" aria-labelledby="sign-in-title" hidden>
+          <h2 id="sign-in-title">Your FocusFlow account</h2>
+          <div id="sign-in-status">
+      <p class="agent-status" id="auth-status" role="status" aria-live="polite">Checking account service…</p>
+
+                </div>
+      <div id="auth-forms" hidden>
               <div class="auth-mode-tabs" role="group" aria-label="Account action">
                 <button class="agent-starter auth-tab-active" id="tab-login" type="button" aria-pressed="true">Sign in</button>
                 <button class="agent-starter" id="tab-register" type="button" aria-pressed="false">Create account</button>
@@ -89,94 +202,9 @@
               </form>
             </div>
 
-            <div id="workspace-account" hidden>
-              <div class="account-bar">
-                <span id="account-user-label"></span>
-                <button class="agent-secondary-action" id="auth-logout" type="button">Sign out</button>
-              </div>
-
-              <div class="learner-controls" id="caregiver-controls" hidden>
-                <form id="create-learner-form" class="inline-form">
-                  <label class="sr-only" for="new-learner-code">Learner code</label>
-                  <input id="new-learner-code" type="text" maxlength="32" placeholder="Learner code (e.g. L-104)" required />
-                  <button class="agent-secondary-action" type="submit">Add learner</button>
-                </form>
-              </div>
-
-              <div class="learner-controls" id="clinician-controls" hidden>
-                <form id="claim-learner-form" class="inline-form">
-                  <label class="sr-only" for="claim-share-code">Caregiver share code</label>
-                  <input id="claim-share-code" type="text" maxlength="32" placeholder="Enter caregiver share code" required />
-                  <button class="agent-secondary-action" type="submit">Link learner</button>
-                </form>
-              </div>
-
-              <div class="learner-select-row">
-                <label class="agent-label" for="learner-select">Learner</label>
-                <select id="learner-select" class="agent-select"></select>
-              </div>
-
-              <div id="learner-owner-actions" class="learner-owner-actions" hidden>
-                <span class="share-code-badge" id="share-code-badge">Share code: —</span>
-                <button class="button button-secondary" id="save-session-summary" type="button">Save session summary</button>
-                <button class="agent-secondary-action" id="export-learner" type="button">Download data</button>
-                <details class="learner-management"><summary>Manage learner</summary><button class="agent-secondary-action" id="delete-learner" type="button">Delete learner</button></details>
-              </div>
-
-              <section class="learner-workspace" id="learner-workspace" aria-labelledby="learner-workspace-title" hidden>
-                <h3 id="learner-workspace-title">Activities and clinician guidance</h3>
-                <div id="learner-activity">
-                  <h4>Shape Match</h4>
-                  <p>Match three shapes at your own pace. You can take a break whenever you like.</p>
-                  <div class="activity-actions">
-                    <button class="button button-primary" id="activity-start" type="button">Play Shape Match</button>
-                    <button class="button button-secondary" id="activity-stop" type="button" hidden>Stop activity</button>
-                    <button class="button button-primary" id="activity-save" type="button" hidden>Save completion</button>
-                  </div>
-                  <p id="activity-prompt" role="status"></p>
-                  <div class="activity-actions" id="activity-options"></div>
-                </div>
-                <p id="activity-count"></p>
-                <h4>Clinician guidance</h4>
-                <ul class="guidance-list" id="learner-guidance-list"></ul>
-                <form id="learner-guidance-form" hidden>
-                  <label class="agent-label" for="learner-guidance-input">Suggested next activity or adjustment</label>
-                  <textarea class="agent-context" id="learner-guidance-input" maxlength="1000" required></textarea>
-                  <button class="button button-secondary" type="submit">Send guidance</button>
-                </form>
-                <p id="learner-workspace-status" role="status"></p>
               </section>
 
-              <div id="shared-clinicians-wrap" class="shared-clinicians" hidden></div>
-
-              <div id="progress-panel" class="progress-panel" hidden>
-                <h3>Saved sessions</h3>
-                <p class="uncertainty-note" id="progress-disclaimer"></p>
-                <div class="progress-metrics">
-                  <div class="progress-metric">
-                    <span class="tile-label">SESSIONS</span>
-                    <strong id="progress-total-sessions">0</strong>
-                  </div>
-                  <div class="progress-metric">
-                    <span class="tile-label">AVG DURATION</span>
-                    <strong id="progress-avg-duration">00:00</strong>
-                  </div>
-                  <div class="progress-metric">
-                    <span class="tile-label">AVG STEADY FORWARD</span>
-                    <strong id="progress-avg-steady">00:00</strong>
-                  </div>
-                  <div class="progress-metric">
-                    <span class="tile-label">AVG APPROX. BLINKS</span>
-                    <strong id="progress-avg-blinks">—</strong>
-                  </div>
-                </div>
-                <div id="progress-sessions-list" class="progress-sessions-list"></div>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <section class="session-layout" aria-label="Learning session workspace">
+        <section class="session-layout" id="session-workspace" aria-label="Learning session workspace" hidden>
           <div class="main-column" id="workspace-cards">
             <section class="card session-card" id="learning-session" aria-labelledby="session-title">
               <div class="session-heading">
@@ -415,6 +443,43 @@
 
           </div>
 
+        </section>
+        <section class="card session-report" id="reports" aria-labelledby="report-title" hidden>
+          <div class="report-heading">
+            <div>
+              <h2 id="report-title">Session reports</h2>
+              <p id="report-subtitle"></p>
+            </div>
+            <div class="report-actions">
+              <a class="button button-secondary" href="#accounts-card">Activities</a>
+              <button class="button button-secondary" type="button" id="report-demo">View sample report</button>
+              <button class="button button-primary" type="button" id="report-print" disabled>Print / Save PDF</button>
+            </div>
+          </div>
+          <form id="report-filters" class="report-filters" hidden>
+            <label for="report-range">Date range
+              <select id="report-range">
+                <option value="7">Last 7 days</option>
+                <option value="30" selected>Last 30 days</option>
+                <option value="0">All available sessions</option>
+              </select>
+            </label>
+            <label for="report-metric">Chart
+              <select id="report-metric">
+                <option value="duration">Session time by day</option>
+                <option value="count">Sessions by day</option>
+              </select>
+            </label>
+          </form>
+          <p id="report-status" role="status"></p>
+          <dl class="report-summary" id="report-summary"></dl>
+          <div id="report-chart" class="report-chart" role="group" aria-label="Interactive daily chart"></div>
+          <p id="report-detail" aria-live="polite"></p>
+          <table class="report-table">
+            <caption>Saved sessions in this report</caption>
+            <thead><tr><th scope="col">Date</th><th scope="col">Duration</th><th scope="col">Camera signal</th></tr></thead>
+            <tbody id="report-rows"></tbody>
+          </table>
         </section>
       </main>
       <footer class="footer">

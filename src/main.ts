@@ -28,6 +28,7 @@ import {
 } from "./account-api";
 import { clearLearnerWorkspace, showLearnerWorkspace } from "./learner-workspace";
 import { isSupabaseConfigured } from "./supabase";
+import { clearSessionReport, setReportAccess, showSessionReport } from "./session-report";
 import "./style.css";
 
 const patientOption = document.querySelector<HTMLOptionElement>("#patient-account-option")!;
@@ -139,6 +140,7 @@ let cameraRequestId = 0;
 let animationFrame = 0;
 let sessionStartedAt: number | null = null;
 let sessionElapsedMs = 0;
+let recordedSignalQuality: "idle" | "warming" | "limited" | "steady" = "idle";
 let lastVideoTime = -1;
 let toastTimeout = 0;
 let saveTimeout = 0;
@@ -204,6 +206,7 @@ function updateSignalQuality(quality: "idle" | "warming" | "limited" | "steady")
     limited: "Limited tracking",
     steady: "Tracking stable",
   };
+  if (quality !== "idle") recordedSignalQuality = quality;
   elements.quality.textContent = labels[quality];
   elements.qualityBadge.dataset.quality = quality;
 }
@@ -356,11 +359,12 @@ async function startCamera(): Promise<void> {
     blinkCounter = new BlinkCounter();
     observations = new ObservationWindow();
     lastVideoTime = -1;
-    cameraStream = await requestCameraStream();
+    const stream = await requestCameraStream();
     if (requestId !== cameraRequestId || sessionStartedAt === null) {
-      cameraStream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
+    cameraStream = stream;
     elements.video.muted = true;
     elements.video.playsInline = true;
     elements.video.srcObject = cameraStream;
@@ -596,6 +600,14 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
   const isOwner = learner.accessRole === "owner";
   elements.learnerOwnerActions.hidden = !isOwner;
   elements.shareCodeBadge.textContent = `Share code: ${learner.shareCode}`;
+  copyShareCode.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(learner.shareCode);
+      showToast("Share code copied.");
+    } catch {
+      showToast("Could not copy. Select the share code to copy it.");
+    }
+  };
 
   elements.sharedCliniciansWrap.replaceChildren();
   if (isOwner && sharedClinicians && sharedClinicians.length > 0) {
@@ -631,7 +643,7 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
     const empty = document.createElement("p");
     empty.className = "agent-status";
     empty.textContent = isOwner
-      ? "No saved session summaries yet. Run a session and click Save current session."
+      ? "No saved sessions yet. Start a session, then select Save session summary."
       : "No session summaries have been shared for this learner yet.";
     elements.progressSessionsList.append(empty);
     return;
@@ -642,14 +654,29 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
     item.className = "progress-session-item";
     const meta = document.createElement("div");
     meta.className = "progress-session-meta";
-    const dateLabel = new Date(s.createdAt).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+    const date = document.createElement("time");
+    date.dateTime = s.createdAt;
+    date.textContent = new Date(s.createdAt).toLocaleString(undefined, {
+      month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
     });
-    const blinks = s.approximateBlinkCount === null ? "—" : String(s.approximateBlinkCount);
-    meta.textContent = `${dateLabel} · Duration ${formatTime(s.durationSeconds)} · Steady forward ${formatTime(s.steadyForwardSeconds)} · Approx. blinks ${blinks} (${s.signalQuality})`;
+    const blinks = s.approximateBlinkCount === null ? "Unavailable" : String(s.approximateBlinkCount);
+    const details = document.createElement("dl");
+    details.className = "session-details";
+    for (const [label, value] of [
+      ["Duration", formatTime(s.durationSeconds)],
+      ["Forward-facing time", formatTime(s.steadyForwardSeconds)],
+      ["Approx. blinks", blinks],
+      ["Camera signal", { idle: "Camera off", warming: "Calibrating", limited: "Limited", steady: "Steady" }[s.signalQuality] ?? s.signalQuality],
+    ]) {
+      const field = document.createElement("div");
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      field.append(term, description);
+      details.append(field);
+    }
+    meta.append(date, details);
     item.append(meta);
     if (s.notes) {
       const notesP = document.createElement("p");
@@ -676,8 +703,10 @@ function renderProgress(progress: ProgressData, learner: AccountLearner, sharedC
 async function loadSelectedLearnerProgress(): Promise<void> {
   const learnerId = elements.learnerSelect.value;
   const user = currentUser;
+  clearSessionReport();
   elements.progressPanel.hidden = true;
   elements.learnerOwnerActions.hidden = true;
+  copyShareCode.onclick = null;
   elements.sharedCliniciansWrap.hidden = true;
   if (!learnerId || !user) {
     clearLearnerWorkspace();
@@ -688,6 +717,7 @@ async function loadSelectedLearnerProgress(): Promise<void> {
     if (currentUser?.id !== user.id || elements.learnerSelect.value !== learnerId) return;
     renderProgress(data.progress, data.learner, data.sharedClinicians);
     showLearnerWorkspace(user, data.learner);
+    showSessionReport(`Learner ${data.learner.learnerCode}`, data.progress.recentSessions);
   } catch (error) {
     if (currentUser?.id !== user.id || elements.learnerSelect.value !== learnerId) return;
     clearLearnerWorkspace();
@@ -729,6 +759,7 @@ async function loadLearners(): Promise<void> {
   }
   if (elements.learnerSelect.value !== previous) {
     clearLearnerWorkspace();
+    learnerManagement.open = false;
     resetLearnerSession();
   }
   await loadSelectedLearnerProgress();
@@ -741,53 +772,103 @@ const accountsTitle = document.querySelector<HTMLElement>("#accounts-title")!;
 const sessionCard = document.querySelector<HTMLElement>("#learning-session")!;
 const workspaceTitle = document.querySelector<HTMLElement>("#workspace-title")!;
 const workspaceCopy = document.querySelector<HTMLElement>("#workspace-copy")!;
+const workspacePrivacy = document.querySelector<HTMLElement>("#workspace-privacy")!;
+const signInPanel = document.querySelector<HTMLElement>("#sign-in")!;
+const signInStatus = document.querySelector<HTMLElement>("#sign-in-status")!;
+const activitiesStatus = document.querySelector<HTMLElement>("#activities-status")!;
+const activitiesGuest = document.querySelector<HTMLElement>("#activities-guest")!;
+const learnerManagement = document.querySelector<HTMLDetailsElement>("#learner-management")!;
+const copyShareCode = document.querySelector<HTMLButtonElement>("#copy-share-code")!;
+const learnerWorkspace = document.querySelector<HTMLElement>("#learner-workspace")!;
 const mainWorkspaceLink = document.querySelector<HTMLAnchorElement>("#primary-workspace-link")!;
 const secondWorkspaceLink = document.querySelector<HTMLAnchorElement>("#secondary-workspace-link")!;
 const sessionNavigation = document.querySelector<HTMLAnchorElement>("#session-nav")!;
 
+const welcomePanel = document.querySelector<HTMLElement>("#welcome-panel")!;
+const sessionWorkspace = document.querySelector<HTMLElement>("#session-workspace")!;
+const reportPanel = document.querySelector<HTMLElement>("#reports")!;
+const viewLinks = document.querySelectorAll<HTMLAnchorElement>("[data-workspace-view]");
+
+function updateWorkspaceView(): void {
+  const hash = window.location.hash;
+  const view = hash === "#reports" ? "reports"
+    : hash === "#accounts-card" || (hash === "#sign-in" && currentUser) ? "activities"
+    : hash === "#sign-in" ? "sign-in"
+    : hash === "#learning-session" && currentUser?.role !== "clinician" ? "session"
+    : "home";
+  if (sessionWorkspace.dataset.view === "session" && view !== "session" && (cameraStream || elements.cameraToggle.disabled)) stopCamera();
+  const home = view === "home";
+  workspaceIntro.dataset.view = view;
+  welcomePanel.hidden = !home;
+  accountsCard.hidden = view !== "activities";
+  signInPanel.hidden = view !== "sign-in";
+  activitiesGuest.hidden = Boolean(currentUser);
+  // The signed-in account panel shares the session container and is the only card shown in Activities.
+  sessionWorkspace.hidden = view !== "session" && !(view === "activities" && currentUser);
+  sessionWorkspace.dataset.view = view;
+  reportPanel.hidden = view !== "reports";
+  for (const link of viewLinks) {
+    if (link.dataset.workspaceView === view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  updateWorkspaceView();
+  document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+});
+updateWorkspaceView();
+
 function renderWorkspace(user: AccountUser | null): void {
   const role = user?.role;
+  const clinician = role === "clinician";
+  const child = role === "patient";
   const view = {
     patient: {
-      title: "Ready to play?",
-      copy: "Choose a learner profile, play Shape Match, or read a suggestion from your care team.",
-      action: "Open activities",
+      title: "Let’s play!",
+      copy: "Pick your learner code to play Shape Match or read a note from your care team.",
+      action: "Find my activities",
     },
     clinician: {
-      title: "Review learner progress.",
-      copy: "Choose a shared learner to review saved sessions and send guidance.",
-      action: "Open learner workspace",
+      title: "Clinician dashboard",
+      copy: "Review a shared learner’s recent sessions and send a suggestion for their next activity.",
+      action: "Review shared learners",
     },
     caregiver: {
-      title: "Learn at your own pace.",
-      copy: "Choose a learner, start a session, or review guidance from your care team.",
+      title: "Caregiver dashboard",
+      copy: "Choose a learner to start a session, see progress, or read guidance.",
       action: "Choose a learner",
     },
     guest: {
-      title: "Your learning workspace",
-      copy: "Start an activity or a timed session. Sign in to save and review progress.",
-      action: "Open session",
+      title: "Small steps for learning",
+      copy: "A shared space for activities, progress notes, and guidance from your care team.",
+      action: "Try a session",
     },
   }[role ?? "guest"];
   workspaceTitle.textContent = view.title;
   workspaceCopy.textContent = view.copy;
   mainWorkspaceLink.textContent = view.action;
   mainWorkspaceLink.href = user ? "#accounts-card" : "#learning-session";
-  secondWorkspaceLink.textContent = user ? "Go to session" : "Go to account";
-  secondWorkspaceLink.href = user ? "#learning-session" : "#accounts-card";
-  const clinician = role === "clinician";
-  secondWorkspaceLink.hidden = clinician;
+  elements.accountPill.href = user ? "#accounts-card" : "#sign-in";
+  (user ? activitiesStatus : signInStatus).append(elements.authStatus);
+  workspaceIntro.dataset.role = role ?? "guest";
+  workspacePrivacy.hidden = clinician;
+  if (clinician) learnerWorkspace.before(elements.progressPanel);
+  else learnerWorkspace.after(elements.progressPanel);
+  secondWorkspaceLink.hidden = !user || clinician;
   sessionNavigation.hidden = clinician;
   sessionCard.hidden = clinician;
   for (const title of ["observations-title", "notes-title", "agent-title"]) {
     document.getElementById(title)?.closest("section")?.toggleAttribute(
-      "hidden", clinician || (role === "patient" && title !== "observations-title"),
+      "hidden", clinician || (child && title !== "observations-title"),
     );
   }
   if (user && workspaceCards.firstElementChild !== accountsCard) workspaceCards.prepend(accountsCard);
   if (!user && accountsCard.parentElement !== workspaceIntro) workspaceIntro.append(accountsCard);
   workspaceIntro.classList.toggle("workspace-intro-signed-in", Boolean(user));
-  accountsTitle.textContent = user ? "Activities & progress" : "Your FocusFlow account";
+  accountsTitle.textContent = clinician ? "Shared learners" : child ? "My activities" : user ? "Learners & progress" : "Activities";
+  setReportAccess(Boolean(user));
+  updateWorkspaceView();
 }
 
 async function refreshAccountState(): Promise<void> {
@@ -812,6 +893,7 @@ async function refreshAccountState(): Promise<void> {
       elements.learnerSelect.replaceChildren();
     }
     currentUser = user;
+    if (user && window.location.hash === "#sign-in") window.location.hash = "accounts-card";
     renderWorkspace(user);
     if (!currentUser) {
       elements.authForms.hidden = false;
@@ -835,8 +917,10 @@ async function refreshAccountState(): Promise<void> {
     elements.clinicianControls.hidden = currentUser.role !== "clinician";
     elements.authStatus.textContent =
       currentUser.role === "clinician"
-        ? "Clinician view: review shared descriptive session summaries (raw video is never stored)."
-        : "Choose a learner to play an activity, save session observations, or read clinician guidance.";
+        ? "Use a caregiver’s share code to add a learner."
+        : currentUser.role === "patient"
+          ? "Pick a learner code. Ask your caregiver if you need help."
+          : "Use a learner code instead of a real name when creating a profile.";
     elements.authStatus.dataset.state = "ready";
     await loadLearners();
   } catch {
@@ -937,6 +1021,7 @@ elements.claimLearnerForm.addEventListener("submit", async (event) => {
 function resetLearnerSession(): void {
   sessionStartedAt = null;
   sessionElapsedMs = 0;
+  recordedSignalQuality = "idle";
   blinkCounter = new BlinkCounter();
   observations = new ObservationWindow();
   poseSmoother = new PoseSmoother();
@@ -945,6 +1030,7 @@ function resetLearnerSession(): void {
 }
 
 elements.learnerSelect.addEventListener("change", () => {
+  learnerManagement.open = false;
   clearLearnerWorkspace();
   resetLearnerSession();
   void loadSelectedLearnerProgress();
@@ -961,7 +1047,7 @@ elements.saveSessionSummary.addEventListener("click", async () => {
   }
   const steadyForwardSeconds = Math.min(durationSeconds, observations.steadyDurationSeconds);
   const approximateBlinkCount = blinkCounter.hasEyeSamples ? blinkCounter.blinkCount : null;
-  const signalQuality = elements.qualityBadge.dataset.quality ?? "idle";
+  const signalQuality = recordedSignalQuality;
 
   const user = currentUser;
   elements.saveSessionSummary.disabled = true;

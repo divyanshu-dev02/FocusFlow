@@ -12,6 +12,8 @@ const activityStop = document.querySelector<HTMLButtonElement>("#activity-stop")
 const activitySave = document.querySelector<HTMLButtonElement>("#activity-save")!;
 const activityPrompt = document.querySelector<HTMLElement>("#activity-prompt")!;
 const activityOptions = document.querySelector<HTMLElement>("#activity-options")!;
+const activityRounds = document.querySelector<HTMLProgressElement>("#activity-rounds")!;
+const guidanceHeading = document.querySelector<HTMLElement>("#guidance-heading")!;
 const activityCount = document.querySelector<HTMLElement>("#activity-count")!;
 
 const symbols = ["Star", "Circle", "Triangle"] as const;
@@ -25,6 +27,8 @@ function resetActivity(): void {
   completionId = undefined;
   activityStart.hidden = false;
   activityStop.hidden = true;
+  activityRounds.hidden = true;
+  activityRounds.value = 0;
   activitySave.hidden = true;
   activitySave.disabled = false;
   activityOptions.replaceChildren();
@@ -82,6 +86,7 @@ export function showLearnerWorkspace(user: AccountUser, learner: AccountLearner)
   }
   const current = selection!;
   activity.hidden = !owner;
+  guidanceHeading.textContent = owner ? "Guidance from your care team" : "Guidance you’ve shared";
   guidanceForm.hidden = owner || !user.clinicianVerified;
   status.textContent = !owner && !user.clinicianVerified ? "Clinician verification is required to send guidance." : "";
   panel.hidden = false;
@@ -89,6 +94,7 @@ export function showLearnerWorkspace(user: AccountUser, learner: AccountLearner)
 }
 
 function renderRound(feedback = ""): void {
+  activityRounds.value = round;
   const target = symbols[rounds[round]];
   activityPrompt.textContent = `${feedback}Match the ${target.toLowerCase()}. ${round + 1} of ${rounds.length}.`;
   activityOptions.replaceChildren();
@@ -96,6 +102,7 @@ function renderRound(feedback = ""): void {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button button-secondary";
+    button.dataset.shape = symbol.toLowerCase();
     const shape = document.createElement("span");
     shape.className = "activity-symbol";
     shape.setAttribute("aria-hidden", "true");
@@ -112,6 +119,7 @@ function renderRound(feedback = ""): void {
         activityOptions.querySelector("button")?.focus();
         return;
       }
+      activityRounds.value = rounds.length;
       completionId = crypto.randomUUID();
       activityOptions.replaceChildren();
       activityPrompt.textContent = "You matched all the shapes. Nice work!";
@@ -126,6 +134,7 @@ activityStart.addEventListener("click", () => {
   resetActivity();
   activityStart.hidden = true;
   activityStop.hidden = false;
+  activityRounds.hidden = false;
   renderRound();
   activityOptions.querySelector("button")?.focus();
 });
