@@ -1831,3 +1831,109 @@ section[id], main[id] { scroll-margin-top: 1rem; }
   .learner-select-row { align-items: stretch; flex-direction: column; }
   .progress-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Keep the session controls above the preview and give observations their own column. */
+.welcome-row {
+  min-height: 0;
+  padding: clamp(1.25rem, 3.4vw, 2.5rem);
+  background: #e2eddf;
+  color: #153a2c;
+}
+.welcome-row::after { background: repeating-radial-gradient(circle, transparent 0 20px, #31875d28 21px 22px, transparent 23px 33px); }
+.welcome-row h1 { font-size: clamp(2rem, 5vw, 3.65rem); }
+.welcome-row .welcome-copy { color: #3c5145; }
+.welcome-actions { margin-top: 1rem; }
+.welcome-actions .button-primary { background: #215b46; border-color: #215b46; color: #fff; }
+.welcome-actions .button-primary:hover { background: #174534; }
+.welcome-actions .button-secondary { background: #f8fcf5; color: #234638; border-color: #a4baaa; }
+.welcome-actions .button-secondary:hover { background: #eff7eb; }
+
+.session-layout { display: block; }
+.main-column {
+  grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr);
+  align-items: start;
+}
+.main-column > .card { grid-column: 1 / -1; }
+.main-column > .session-card { grid-column: 1; }
+.main-column > .observations-card { grid-column: 2; }
+.observations-card .observation-grid { grid-template-columns: minmax(0, 1fr); }
+.observations-card .observation-tile { grid-column: auto; }
+.observations-card .uncertainty-note { margin-bottom: 0; }
+.session-controls { border-top: 0; border-bottom: 1px solid var(--line); }
+.timer-label { font-size: 0.69rem; color: #53675d; }
+.timer { font-size: 1.6rem; color: var(--ink); }
+.camera-stage { height: clamp(9rem, 18vw, 14rem); }
+.camera-stage.camera-active { height: clamp(12rem, 27vw, 19rem); }
+.camera-stage video { object-fit: contain; }
+#camera-toggle svg { width: 1em; fill: none; stroke: currentColor; }
+#session-toggle.button-stop { background: #f5eadf; border-color: #decaba; color: #633d2f; }
+
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.password-field button { min-width: 4rem; }
+#password-hint { color: #53675d; }
+.auth-form { max-width: 34rem; }
+.progress-panel h3 { margin: 0 0 0.75rem; }
+.learner-management { margin-inline-start: auto; }
+.learner-management summary { padding: 0.75rem 0; cursor: pointer; font-weight: 600; }
+.learner-management button { color: #8a3732; }
+@media (max-width: 840px) {
+  .main-column { grid-template-columns: minmax(0, 1fr); }
+  .main-column > .observations-card { grid-column: 1; }
+}
+@media (max-width: 420px) {
+  .session-controls { align-items: start; flex-direction: column; }
+  .control-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .control-actions button { padding: 0.4rem; }
+  .welcome-actions a { flex: 1 1 auto; }
+}
+
+.workspace-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(19rem, 1fr);
+  align-items: start;
+  gap: clamp(0.8rem, 2vw, 1.25rem);
+  margin: clamp(1rem, 3vw, 2rem) 0 1.35rem;
+}
+.workspace-intro-signed-in { grid-template-columns: minmax(0, 1fr); }
+.workspace-intro .welcome-row {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  margin: 0;
+  min-height: 260px;
+  padding: clamp(1.4rem, 4.2vw, 3.3rem);
+  border-radius: 22px;
+  background: #183d33;
+  color: #fffdf4;
+}
+.workspace-intro .welcome-row::after {
+  background: repeating-radial-gradient(circle, transparent 0 20px, #bfe5ba52 21px 22px, transparent 23px 34px);
+}
+.workspace-intro .welcome-copy { color: #e2eee1; }
+.workspace-intro .welcome-actions .button-primary { background: #ddefbf; border-color: #ddefbf; color: #1d3e2d; }
+.workspace-intro .welcome-actions .button-primary:hover { background: #f2f8df; }
+.workspace-intro .welcome-actions .button-secondary { background: #183d33; color: #fffdf4; border-color: #acc8b6; }
+.workspace-intro .welcome-actions .button-secondary:hover { background: #2a5144; }
+.workspace-intro .progress-card { padding: clamp(1.1rem, 3vw, 2rem); border-radius: 22px; }
+.workspace-intro .agent-heading { flex-wrap: wrap; gap: 0.55rem; }
+.workspace-intro .agent-heading h2 { font-size: clamp(1.2rem, 2.5vw, 1.55rem); }
+.workspace-intro .auth-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid #dce8de;
+  border-radius: 12px;
+  background: #eff5ee;
+}
+.workspace-intro .auth-mode-tabs button { padding-inline: 0.4rem; border: 0; border-radius: 8px; }
+.workspace-intro .auth-mode-tabs button:not(.auth-tab-active) { color: #345348; background: transparent; }
+.workspace-intro .auth-mode-tabs button:not(.auth-tab-active):hover { background: #e5eee4; }
+.workspace-intro .auth-form { max-width: none; gap: 0.9rem; }
+.workspace-intro #auth-submit { min-height: 46px; margin-top: 0.15rem; background: #215b46; }
+.workspace-intro #auth-submit:hover { background: #174534; }
+@media (max-width: 760px) {
+  .workspace-intro { grid-template-columns: minmax(0, 1fr); }
+  .workspace-intro .welcome-row { min-height: 0; }
+  .workspace-intro .welcome-row h1 { font-size: clamp(1.95rem, 7vw, 3rem); }
+}

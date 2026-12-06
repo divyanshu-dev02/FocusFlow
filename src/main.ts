@@ -1,4 +1,4 @@
-import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import {
   BlinkCounter,
   calculateEyeAspectRatio,
@@ -52,7 +52,6 @@ const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const VISION_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 const elements = {
-  today: document.querySelector<HTMLElement>("#today-label")!,
   sessionToggle: document.querySelector<HTMLButtonElement>("#session-toggle")!,
   cameraToggle: document.querySelector<HTMLButtonElement>("#camera-toggle")!,
   sessionStatus: document.querySelector<HTMLElement>("#session-status-text")!,
@@ -152,14 +151,6 @@ let authConfigured = false;
 let authMode: "login" | "register" = "login";
 let currentUser: AccountUser | null = null;
 let learnersCache: AccountLearner[] = [];
-
-function updateDate(): void {
-  elements.today.textContent = new Intl.DateTimeFormat(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(new Date());
-}
 
 function formatTime(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
@@ -284,6 +275,7 @@ async function getLandmarker(): Promise<FaceLandmarker> {
   if (landmarker) return landmarker;
   if (!landmarkerPromise) {
     landmarkerPromise = (async () => {
+      const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
       const vision = await FilesetResolver.forVisionTasks(VISION_WASM_URL);
       const createdLandmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MODEL_URL },
@@ -579,6 +571,12 @@ function setAuthMode(mode: "login" | "register"): void {
   const isRegister = mode === "register";
   elements.tabLogin.classList.toggle("auth-tab-active", !isRegister);
   elements.tabRegister.classList.toggle("auth-tab-active", isRegister);
+  elements.tabLogin.setAttribute("aria-pressed", String(!isRegister));
+  elements.tabRegister.setAttribute("aria-pressed", String(isRegister));
+  elements.authPassword.minLength = isRegister ? 8 : 0;
+  document.getElementById("password-hint")!.hidden = !isRegister;
+  if (isRegister) elements.authPassword.setAttribute("aria-describedby", "password-hint");
+  else elements.authPassword.removeAttribute("aria-describedby");
   elements.authNameWrap.hidden = !isRegister;
   elements.authRoleWrap.hidden = !isRegister;
   elements.authName.required = isRegister;
@@ -738,50 +736,48 @@ async function loadLearners(): Promise<void> {
 
 const workspaceCards = document.querySelector<HTMLElement>("#workspace-cards")!;
 const accountsCard = document.querySelector<HTMLElement>("#accounts-card")!;
+const workspaceIntro = document.querySelector<HTMLElement>("#workspace-intro")!;
+const accountsTitle = document.querySelector<HTMLElement>("#accounts-title")!;
 const sessionCard = document.querySelector<HTMLElement>("#learning-session")!;
-const workspaceLabel = document.querySelector<HTMLElement>("#workspace-label")!;
 const workspaceTitle = document.querySelector<HTMLElement>("#workspace-title")!;
 const workspaceCopy = document.querySelector<HTMLElement>("#workspace-copy")!;
 const mainWorkspaceLink = document.querySelector<HTMLAnchorElement>("#primary-workspace-link")!;
 const secondWorkspaceLink = document.querySelector<HTMLAnchorElement>("#secondary-workspace-link")!;
 const sessionNavigation = document.querySelector<HTMLAnchorElement>("#session-nav")!;
-const sessionShortcut = document.querySelector<HTMLAnchorElement>("#shortcut-session")!;
 
 function renderWorkspace(user: AccountUser | null): void {
   const role = user?.role;
   const view = {
     patient: {
-      label: "CHILD WORKSPACE", title: "Ready to play?",
+      title: "Ready to play?",
       copy: "Choose a learner profile, play Shape Match, or read a suggestion from your care team.",
       action: "Open activities",
     },
     clinician: {
-      label: "CLINICIAN WORKSPACE", title: "Review learner progress.",
+      title: "Review learner progress.",
       copy: "Choose a shared learner to review saved sessions and send guidance.",
       action: "Open learner workspace",
     },
     caregiver: {
-      label: "CAREGIVER WORKSPACE", title: "Learn at your own pace.",
+      title: "Learn at your own pace.",
       copy: "Choose a learner, start a session, or review guidance from your care team.",
       action: "Choose a learner",
     },
     guest: {
-      label: "LEARNING WORKSPACE", title: "Learn at your own pace.",
-      copy: "Start a learning session, try a matching activity, or review progress with your care team.",
-      action: "Go to session",
+      title: "Your learning workspace",
+      copy: "Start an activity or a timed session. Sign in to save and review progress.",
+      action: "Open session",
     },
   }[role ?? "guest"];
-  workspaceLabel.textContent = view.label;
   workspaceTitle.textContent = view.title;
   workspaceCopy.textContent = view.copy;
   mainWorkspaceLink.textContent = view.action;
   mainWorkspaceLink.href = user ? "#accounts-card" : "#learning-session";
-  secondWorkspaceLink.textContent = user ? "Go to session" : "Activities & progress";
+  secondWorkspaceLink.textContent = user ? "Go to session" : "Go to account";
   secondWorkspaceLink.href = user ? "#learning-session" : "#accounts-card";
   const clinician = role === "clinician";
   secondWorkspaceLink.hidden = clinician;
   sessionNavigation.hidden = clinician;
-  sessionShortcut.hidden = clinician;
   sessionCard.hidden = clinician;
   for (const title of ["observations-title", "notes-title", "agent-title"]) {
     document.getElementById(title)?.closest("section")?.toggleAttribute(
@@ -789,7 +785,9 @@ function renderWorkspace(user: AccountUser | null): void {
     );
   }
   if (user && workspaceCards.firstElementChild !== accountsCard) workspaceCards.prepend(accountsCard);
-  if (!user && workspaceCards.lastElementChild !== accountsCard) workspaceCards.append(accountsCard);
+  if (!user && accountsCard.parentElement !== workspaceIntro) workspaceIntro.append(accountsCard);
+  workspaceIntro.classList.toggle("workspace-intro-signed-in", Boolean(user));
+  accountsTitle.textContent = user ? "Activities & progress" : "Your FocusFlow account";
 }
 
 async function refreshAccountState(): Promise<void> {
@@ -821,7 +819,7 @@ async function refreshAccountState(): Promise<void> {
       elements.accountPill.textContent = "Sign in";
       elements.userAvatar.textContent = "E";
       elements.authRoleBadge.textContent = "No video saved";
-      elements.authStatus.textContent = "Sign in as a caregiver/educator or clinician to save or review non-video summaries.";
+      elements.authStatus.textContent = "Sign in or create an account to save activities and see shared progress.";
       elements.authStatus.dataset.state = "ready";
       return;
     }
@@ -848,6 +846,14 @@ async function refreshAccountState(): Promise<void> {
   }
 }
 
+const passwordVisibility = document.querySelector<HTMLButtonElement>("#password-visibility")!;
+passwordVisibility.addEventListener("click", () => {
+  const reveal = elements.authPassword.type === "password";
+  elements.authPassword.type = reveal ? "text" : "password";
+  passwordVisibility.textContent = reveal ? "Hide" : "Show";
+  passwordVisibility.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+});
+
 elements.tabLogin.addEventListener("click", () => setAuthMode("login"));
 elements.tabRegister.addEventListener("click", () => setAuthMode("register"));
 elements.authForm.addEventListener("submit", async (event) => {
@@ -873,6 +879,9 @@ elements.authForm.addEventListener("submit", async (event) => {
       return;
     }
     elements.authPassword.value = "";
+    elements.authPassword.type = "password";
+    passwordVisibility.textContent = "Show";
+    passwordVisibility.setAttribute("aria-label", "Show password");
     if ("message" in result && typeof result.message === "string" && result.message) {
       elements.authStatus.textContent = result.message;
       elements.authStatus.dataset.state = "ready";
@@ -996,6 +1005,7 @@ elements.exportLearner.addEventListener("click", async () => {
 elements.deleteLearner.addEventListener("click", async () => {
   const learnerId = elements.learnerSelect.value;
   if (!learnerId) return;
+  if (!window.confirm("Delete this learner and their saved sessions, activities, and guidance?")) return;
   if (await deleteLearnerProfile(learnerId)) {
     showToast("Learner and saved summaries deleted.");
     await loadLearners();
@@ -1046,6 +1056,5 @@ elements.video.addEventListener("error", () => {
 window.addEventListener("pagehide", stopCamera);
 elements.notes.addEventListener("input", saveNotes);
 window.setInterval(updateTimer, 250);
-updateDate();
 loadNotes();
 void checkAgentAvailability();
