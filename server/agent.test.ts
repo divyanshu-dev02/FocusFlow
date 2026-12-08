@@ -63,7 +63,8 @@ describe("educator-support agent contract", () => {
     const serialized = JSON.stringify(request);
     expect(request).toMatchObject({
       model: "openai/gpt-oss-20b",
-      max_completion_tokens: 500,
+      max_completion_tokens: 1024,
+      reasoning_effort: "low",
       response_format: { type: "json_schema", json_schema: { strict: true } },
     });
     expect(serialized).toContain("Suggest a calm transition.");

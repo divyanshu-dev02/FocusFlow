@@ -71,7 +71,7 @@ function mapSupabaseUser(user: {
 
 function formatSupabaseError(error: { code?: string; message: string }): string {
   if (["PGRST202", "PGRST205", "42P01", "42P17"].includes(error.code ?? "")) {
-    return "The learner database needs setup. Run the current supabase/schema.sql in the Supabase SQL Editor.";
+    return "The learner database needs setup. Apply supabase/schema.sql and then supabase/learner-pilot.sql.";
   }
   return error.message;
 }

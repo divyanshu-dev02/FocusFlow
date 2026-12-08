@@ -1,6 +1,26 @@
 # FocusFlow
 
-FocusFlow is a learning-support app for children, caregivers, educators, and clinicians. It helps families run activities at a comfortable pace, save session summaries, and share progress with a care team.
+FocusFlow is a full-stack learning-support app for web and mobile browsers, designed for children, caregivers, educators, and clinicians. It helps families run activities at a comfortable pace, save session summaries, and share progress with a care team.
+
+## Web and mobile
+
+FocusFlow uses one responsive TypeScript/Vite frontend for desktop browsers and mobile. Install it as a progressive web app (PWA) from the browser to launch it from a home-screen or desktop icon. The installed app uses the same accounts and data as the website.
+
+- **iPhone or iPad:** Open FocusFlow in Safari and use **Share → Add to Home Screen**.
+- **Android or desktop:** Open the browser menu and choose **Install app** or **Add to Home screen** when available.
+- Use the HTTPS deployment to test installation, sign-in, and the optional camera on physical devices. Sign-in, reports, and syncing require a connection. The offline screen stores no learner data.
+
+Browser installation instructions are documented in the [Web.dev PWA installation guide](https://web.dev/learn/pwa/installation).
+
+## Full-stack architecture
+
+| Layer | Implementation |
+| --- | --- |
+| Web and mobile UI | Vite, TypeScript, responsive CSS, web app manifest, and a navigation-only service worker |
+| API | Node.js locally and Vercel functions in production for health, account fallback routes, and the optional AI companion |
+| Data and identity | Supabase Auth and PostgreSQL with row-level security for learner profiles, session summaries, activities, and clinician guidance |
+| Camera processing | MediaPipe runs on the device after the user enables the camera |
+| Reports | Browser-side summaries and charts based on saved sessions, with print-to-PDF support |
 
 ## Using the workspace
 
@@ -10,7 +30,7 @@ FocusFlow is a learning-support app for children, caregivers, educators, and cli
 - **Reports** summarizes up to 20 recent saved sessions for the selected learner. Filter by date range, switch between session time and session count, or select a daily bar to drill into the session table. Use **Print / Save PDF** to open the report in the browser’s print dialog. **View sample report** uses fictional data and requires no account.
 - **Educator notes and AI companion** are available in the Timer view. Notes stay in the browser. The optional AI companion receives a prompt only after the educator enters it, confirms consent, and submits it.
 
-Reports describe session activity and recorded camera signal. Clinical interpretation stays with the learner’s care team.
+Reports describe session activity and recorded camera signal. Clinical interpretation stays with the learner’s care team. Signing out clears the learner and report views, including when Supabase reports a sign-out from another open tab.
 
 ## How educators can use it
 
@@ -22,8 +42,10 @@ The app is intended to support educator reflection and planning, not to monitor 
 
 ## Run locally
 
+Use Node.js 22 or later.
+
 ```sh
-npm install
+npm ci
 cp .env.example .env
 ```
 
@@ -33,7 +55,7 @@ The default provider is Groq. Set `GROQ_API_KEY` in `.env` to enable the optiona
 npm run dev
 ```
 
-The app runs at `http://127.0.0.1:4173`. Camera permission is requested only after the educator starts or resumes a session and selects **Start camera**. Camera video is processed locally by MediaPipe; pausing the session stops capture.
+The frontend runs at `http://127.0.0.1:4173`. Vite proxies `/api` to the Node server at `http://127.0.0.1:8787`. Camera permission is requested only after the educator starts or resumes a session and selects **Start camera**. Camera video is processed locally by MediaPipe; pausing the session stops capture.
 
 For the child activity and clinician guidance pilot, see [pilot setup](docs/pilot-setup.md).
 
@@ -46,6 +68,13 @@ For the child activity and clinician guidance pilot, see [pilot setup](docs/pilo
 5. Sign in as a test caregiver, create a learner, and save a session summary. Verify a second test account as a clinician using the [pilot setup guide](docs/pilot-setup.md). Claim the learner using its share code, open the learner’s report, and verify that revoking access removes it.
 
 The `authConfigured` health flag describes the optional Node/Postgres fallback configured by `DATABASE_URL`. When Supabase is configured, the frontend uses Supabase Auth and its own RLS-backed tables.
+
+## Backend and access checks
+
+- `GET /api/health` checks API availability and reports configured services. The provider flag reflects configuration. Use a synthetic reflection to verify that the provider accepts requests.
+- `POST /api/agent/reflection` accepts a short, non-identifying prompt with explicit consent and returns a structured response.
+- Supabase authenticates users. Database policies limit learner records to their owners and verified clinicians with an active share. Reopening a report rechecks access for the selected learner.
+- Use separate synthetic caregiver and clinician accounts to verify sign-in, a saved session appearing in Reports, sharing, and revocation.
 
 ## AI companion and data handling
 

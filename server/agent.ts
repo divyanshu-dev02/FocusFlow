@@ -125,7 +125,10 @@ export function createChatCompletionsRequest(
         schema: REFLECTION_SCHEMA,
       },
     },
-    max_completion_tokens: 500,
+    max_completion_tokens: 1024,
+    ...(model === "openai/gpt-oss-20b" || model === "openai/gpt-oss-120b"
+      ? { reasoning_effort: "low" }
+      : {}),
   };
 }
 

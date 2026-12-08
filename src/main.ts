@@ -27,7 +27,7 @@ import {
   type SharedClinician,
 } from "./account-api";
 import { clearLearnerWorkspace, showLearnerWorkspace } from "./learner-workspace";
-import { isSupabaseConfigured } from "./supabase";
+import { isSupabaseConfigured, supabaseClient } from "./supabase";
 import { clearSessionReport, setReportAccess, showSessionReport } from "./session-report";
 import "./style.css";
 
@@ -728,10 +728,14 @@ async function loadSelectedLearnerProgress(): Promise<void> {
 }
 
 async function loadLearners(): Promise<void> {
-  if (!currentUser) return;
+  const user = currentUser;
+  if (!user) return;
   try {
-    learnersCache = await fetchLearners(currentUser);
+    const learners = await fetchLearners(user);
+    if (currentUser !== user) return;
+    learnersCache = learners;
   } catch (error) {
+    if (currentUser !== user) return;
     elements.authStatus.textContent = error instanceof Error ? error.message : "Could not load learners.";
     elements.authStatus.dataset.state = "error";
     return;
@@ -816,6 +820,7 @@ function updateWorkspaceView(): void {
 window.addEventListener("hashchange", () => {
   updateWorkspaceView();
   document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  if (window.location.hash === "#reports" && currentUser) void loadSelectedLearnerProgress();
 });
 updateWorkspaceView();
 
@@ -871,40 +876,56 @@ function renderWorkspace(user: AccountUser | null): void {
   updateWorkspaceView();
 }
 
+let accountRefreshVersion = 0;
+
+function clearAccountData(): void {
+  clearLearnerWorkspace();
+  clearSessionReport();
+  resetLearnerSession();
+  learnersCache = [];
+  elements.learnerSelect.replaceChildren();
+  elements.progressSessionsList.replaceChildren();
+  elements.sharedCliniciansWrap.replaceChildren();
+  elements.progressPanel.hidden = true;
+  elements.learnerOwnerActions.hidden = true;
+  elements.sharedCliniciansWrap.hidden = true;
+  copyShareCode.onclick = null;
+  learnerManagement.open = false;
+}
+
+function showSignedOutAccount(): void {
+  currentUser = null;
+  renderWorkspace(null);
+  elements.authForms.hidden = !authConfigured;
+  elements.workspaceAccount.hidden = true;
+  elements.accountPill.textContent = authConfigured ? "Sign in" : "Local only";
+  elements.userAvatar.textContent = "E";
+  elements.authRoleBadge.textContent = "No video saved";
+  elements.authStatus.textContent = authConfigured
+    ? "Sign in or create an account to save activities and see shared progress."
+    : "Cloud accounts are unavailable because this deployment has no account service configured. Local sessions, camera, and notes are available.";
+  elements.authStatus.dataset.state = authConfigured ? "ready" : "unavailable";
+}
+
 async function refreshAccountState(): Promise<void> {
+  const version = ++accountRefreshVersion;
   if (!authConfigured) {
-    currentUser = null;
-    renderWorkspace(null);
-    elements.authForms.hidden = true;
-    elements.workspaceAccount.hidden = true;
-    elements.accountPill.textContent = "Local only";
-    elements.authStatus.textContent =
-      "Cloud accounts are unavailable because this deployment has no account service configured. Local sessions, camera, and notes are available.";
-    elements.authStatus.dataset.state = "unavailable";
+    if (currentUser) clearAccountData();
+    showSignedOutAccount();
     return;
   }
 
   try {
     const user = await getCurrentAccountUser();
-    if (currentUser?.id !== user?.id) {
-      clearLearnerWorkspace();
-      resetLearnerSession();
-      learnersCache = [];
-      elements.learnerSelect.replaceChildren();
-    }
-    currentUser = user;
-    if (user && window.location.hash === "#sign-in") window.location.hash = "accounts-card";
-    renderWorkspace(user);
-    if (!currentUser) {
-      elements.authForms.hidden = false;
-      elements.workspaceAccount.hidden = true;
-      elements.accountPill.textContent = "Sign in";
-      elements.userAvatar.textContent = "E";
-      elements.authRoleBadge.textContent = "No video saved";
-      elements.authStatus.textContent = "Sign in or create an account to save activities and see shared progress.";
-      elements.authStatus.dataset.state = "ready";
+    if (version !== accountRefreshVersion) return;
+    if (currentUser?.id !== user?.id) clearAccountData();
+    if (!user) {
+      showSignedOutAccount();
       return;
     }
+    currentUser = user;
+    if (window.location.hash === "#sign-in") window.location.hash = "accounts-card";
+    renderWorkspace(user);
 
     elements.authForms.hidden = true;
     elements.workspaceAccount.hidden = false;
@@ -924,11 +945,19 @@ async function refreshAccountState(): Promise<void> {
     elements.authStatus.dataset.state = "ready";
     await loadLearners();
   } catch {
+    if (version !== accountRefreshVersion) return;
     elements.authForms.hidden = currentUser !== null;
     elements.authStatus.textContent = "Account service is temporarily unavailable. Try signing in again.";
     elements.authStatus.dataset.state = "error";
   }
 }
+
+supabaseClient?.auth.onAuthStateChange((event) => {
+  if (event !== "SIGNED_OUT") return;
+  accountRefreshVersion += 1;
+  clearAccountData();
+  showSignedOutAccount();
+});
 
 const passwordVisibility = document.querySelector<HTMLButtonElement>("#password-visibility")!;
 passwordVisibility.addEventListener("click", () => {
@@ -1144,3 +1173,10 @@ elements.notes.addEventListener("input", saveNotes);
 window.setInterval(updateTimer, 250);
 loadNotes();
 void checkAgentAvailability();
+
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js").catch(() => {
+    // The browser can still open FocusFlow if service workers are unavailable.
+  });
+}
