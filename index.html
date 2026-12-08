@@ -39,7 +39,7 @@
         </div>
       </header>
 
-      <main id="workspace">
+      <main id="workspace" tabindex="-1">
         <div class="workspace-intro" id="workspace-intro">
           <section class="welcome-row" id="welcome-panel">
             <div class="welcome-content">
@@ -52,7 +52,7 @@
               <p class="welcome-privacy" id="workspace-privacy">The camera is optional. Video stays on this device.</p>
             </div>
           </section>
-          <section class="card progress-card" id="accounts-card" aria-labelledby="accounts-title">
+          <section class="card progress-card" id="accounts-card" tabindex="-1" aria-labelledby="accounts-title">
             <div class="agent-heading">
               <div>
                 <h2 id="accounts-title">Activities</h2>
@@ -165,7 +165,7 @@
           </section>
         </div>
 
-        <section class="card auth-screen" id="sign-in" aria-labelledby="sign-in-title" hidden>
+        <section class="card auth-screen" id="sign-in" tabindex="-1" aria-labelledby="sign-in-title" hidden>
           <h2 id="sign-in-title">Your FocusFlow account</h2>
           <div id="sign-in-status">
       <p class="agent-status" id="auth-status" role="status" aria-live="polite">Checking account service…</p>
@@ -209,7 +209,7 @@
 
         <section class="session-layout" id="session-workspace" aria-label="Learning session workspace" hidden>
           <div class="main-column" id="workspace-cards">
-            <section class="card session-card" id="learning-session" aria-labelledby="session-title">
+            <section class="card session-card" id="learning-session" tabindex="-1" aria-labelledby="session-title">
               <div class="session-heading">
                 <div>
                   <div class="section-kicker">OPTIONAL CAMERA</div>
@@ -447,43 +447,7 @@
           </div>
 
         </section>
-        <section class="card session-report" id="reports" aria-labelledby="report-title" hidden>
-          <div class="report-heading">
-            <div>
-              <h2 id="report-title">Session reports</h2>
-              <p id="report-subtitle"></p>
-            </div>
-            <div class="report-actions">
-              <a class="button button-secondary" href="#accounts-card">Activities</a>
-              <button class="button button-secondary" type="button" id="report-demo">View sample report</button>
-              <button class="button button-primary" type="button" id="report-print" disabled>Print / Save PDF</button>
-            </div>
-          </div>
-          <form id="report-filters" class="report-filters" hidden>
-            <label for="report-range">Date range
-              <select id="report-range">
-                <option value="7">Last 7 days</option>
-                <option value="30" selected>Last 30 days</option>
-                <option value="0">All available sessions</option>
-              </select>
-            </label>
-            <label for="report-metric">Chart
-              <select id="report-metric">
-                <option value="duration">Session time by day</option>
-                <option value="count">Sessions by day</option>
-              </select>
-            </label>
-          </form>
-          <p id="report-status" role="status"></p>
-          <dl class="report-summary" id="report-summary"></dl>
-          <div id="report-chart" class="report-chart" role="group" aria-label="Interactive daily chart"></div>
-          <p id="report-detail" aria-live="polite"></p>
-          <table class="report-table">
-            <caption>Saved sessions in this report</caption>
-            <thead><tr><th scope="col">Date</th><th scope="col">Duration</th><th scope="col">Camera signal</th></tr></thead>
-            <tbody id="report-rows"></tbody>
-          </table>
-        </section>
+        <section class="card session-report" id="reports" tabindex="-1" aria-labelledby="report-title" hidden></section>
       </main>
       <footer class="footer">
         <span>FocusFlow is a learning-support tool, not a diagnostic system.</span>

@@ -1,3 +1,4 @@
+import express, { type ErrorRequestHandler } from "express";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve } from "node:path";
@@ -339,7 +340,9 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
   const rateWindows = new Map<string, RateWindow>();
   const store = resolveStore(options, options.env);
 
-  return createServer(async (request, response) => {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(async (request, response) => {
     setSecurityHeaders(response);
     let url: URL;
     try {
@@ -378,4 +381,14 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     }
     await serveStatic(url.pathname, response, staticDirectory);
   });
+
+  const handleError: ErrorRequestHandler = (_error, _request, response, next) => {
+    if (response.headersSent) {
+      next(_error);
+      return;
+    }
+    sendJson(response, 500, { error: "The service could not complete this request." });
+  };
+  app.use(handleError);
+  return createServer(app);
 }

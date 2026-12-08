@@ -28,7 +28,7 @@ import {
 } from "./account-api";
 import { clearLearnerWorkspace, showLearnerWorkspace } from "./learner-workspace";
 import { isSupabaseConfigured, supabaseClient } from "./supabase";
-import { clearSessionReport, setReportAccess, showSessionReport } from "./session-report";
+import { clearSessionReport, openSessionReports, setReportAccess, showSessionReport } from "./session-report";
 import "./style.css";
 
 const patientOption = document.querySelector<HTMLOptionElement>("#patient-account-option")!;
@@ -811,6 +811,7 @@ function updateWorkspaceView(): void {
   sessionWorkspace.hidden = view !== "session" && !(view === "activities" && currentUser);
   sessionWorkspace.dataset.view = view;
   reportPanel.hidden = view !== "reports";
+  if (view === "reports") openSessionReports();
   for (const link of viewLinks) {
     if (link.dataset.workspaceView === view) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -819,7 +820,10 @@ function updateWorkspaceView(): void {
 
 window.addEventListener("hashchange", () => {
   updateWorkspaceView();
-  document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  const target = document.getElementById(window.location.hash.slice(1));
+  const destination = target?.tabIndex === -1 && !target.hidden ? target : document.getElementById("workspace");
+  destination?.focus({ preventScroll: true });
+  destination?.scrollIntoView({ block: "start", behavior: "instant" });
   if (window.location.hash === "#reports" && currentUser) void loadSelectedLearnerProgress();
 });
 updateWorkspaceView();

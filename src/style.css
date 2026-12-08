@@ -2110,3 +2110,38 @@ body { background: #f4f8f5; }
 @media screen and (max-width: 600px) {
   html { scroll-padding-top: 7.5rem; }
 }
+
+/* Keep interactive controls consistent across the timer, account, and report views. */
+:is(.button, .agent-secondary-action, .agent-starter, .clear-notes-button, .account-pill, .topbar-nav a, .report-bar) {
+  min-height: 44px;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+:is(.button, .agent-secondary-action, .agent-starter, .clear-notes-button, .account-pill, .topbar-nav a, .report-bar):focus-visible {
+  outline: 2px solid #16624e;
+  outline-offset: 3px;
+}
+
+.welcome-actions a:focus-visible { outline-color: #f5ffc9; }
+:is(.button, .agent-secondary-action, .agent-starter, .clear-notes-button):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+@media (hover: hover) {
+  .topbar-nav a:hover { background: #edf5ef; text-decoration: none; }
+  .topbar-nav a[aria-current="page"]:hover { background: #d2e7db; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes workspace-enter {
+    from { opacity: 0.6; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  :is(#welcome-panel, #learning-session, #accounts-card, #sign-in, #reports):not([hidden]) {
+    animation: workspace-enter 150ms ease-out;
+  }
+}

@@ -4,7 +4,7 @@ FocusFlow is a full-stack learning-support app for web and mobile browsers, desi
 
 ## Web and mobile
 
-FocusFlow uses one responsive TypeScript/Vite frontend for desktop browsers and mobile. Install it as a progressive web app (PWA) from the browser to launch it from a home-screen or desktop icon. The installed app uses the same accounts and data as the website.
+FocusFlow uses one responsive frontend built with React, Vite, and TypeScript for desktop browsers and mobile. Install it as a progressive web app (PWA) from the browser to launch it from a home-screen or desktop icon. The installed app uses the same accounts and data as the website.
 
 - **iPhone or iPad:** Open FocusFlow in Safari and use **Share → Add to Home Screen**.
 - **Android or desktop:** Open the browser menu and choose **Install app** or **Add to Home screen** when available.
@@ -16,18 +16,18 @@ Browser installation instructions are documented in the [Web.dev PWA installatio
 
 | Layer | Implementation |
 | --- | --- |
-| Web and mobile UI | Vite, TypeScript, responsive CSS, web app manifest, and a navigation-only service worker |
-| API | Node.js locally and Vercel functions in production for health, account fallback routes, and the optional AI companion |
+| Web and mobile UI | React 19 for reports, Vite 8, TypeScript, responsive CSS, and installable PWA support |
+| API | Express 5 on Node.js for the standalone server and Vercel functions in production for health, account fallback routes, and the optional AI companion |
 | Data and identity | Supabase Auth and PostgreSQL with row-level security for learner profiles, session summaries, activities, and clinician guidance |
 | Camera processing | MediaPipe runs on the device after the user enables the camera |
-| Reports | Browser-side summaries and charts based on saved sessions, with print-to-PDF support |
+| Reports | React charts and summaries from saved sessions, with CSV and print-to-PDF export |
 
 ## Using the workspace
 
 - **Sign in** in the top bar opens the dedicated account screen. Use **Create account** there to choose a caregiver, guardian-managed child, or clinician account.
 - **Timer** starts or pauses a learning session. The camera is optional. When enabled, MediaPipe processes the video in the browser and shows descriptive head-orientation and blink-like cues.
 - **Activities** opens the learner workspace after sign-in. Caregivers can manage learner profiles and sharing. Children can play Shape Match and choose whether to save a completion. Verified clinicians can review shared sessions and send guidance.
-- **Reports** summarizes up to 20 recent saved sessions for the selected learner. Filter by date range, switch between session time and session count, or select a daily bar to drill into the session table. Use **Print / Save PDF** to open the report in the browser’s print dialog. **View sample report** uses fictional data and requires no account.
+- **Reports** summarizes up to 20 recent saved sessions for the selected learner. Filter by date range, switch between session time and session count, or select a daily bar to drill into the session table. Use **Download CSV** to export the visible session rows or **Print / Save PDF** to print the report. **View sample report** uses fictional data and requires no account.
 - **Educator notes and AI companion** are available in the Timer view. Notes stay in the browser. The optional AI companion receives a prompt only after the educator enters it, confirms consent, and submits it.
 
 Reports describe session activity and recorded camera signal. Clinical interpretation stays with the learner’s care team. Signing out clears the learner and report views, including when Supabase reports a sign-out from another open tab.
@@ -42,7 +42,7 @@ The app is intended to support educator reflection and planning, not to monitor 
 
 ## Run locally
 
-Use Node.js 22 or later.
+Use Node.js 22.12 or later. The Reports screen loads React when first opened. The timer, activities, and account screens use the existing TypeScript workspace.
 
 ```sh
 npm ci
