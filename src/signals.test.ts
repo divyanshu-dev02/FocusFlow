@@ -79,9 +79,11 @@ describe("camera cue helpers", () => {
 
   it("counts steady forward-facing time but clears dwell across long gaps or turns", () => {
     const window = new ObservationWindow();
+    expect(window.hasPoseSamples).toBe(false);
     for (let time = 0; time <= 1_000; time += 100) {
       window.addPose({ yaw: 2, pitch: -1, roll: 0 }, time);
     }
+    expect(window.hasPoseSamples).toBe(true);
     expect(window.steadyDurationSeconds).toBe(1);
     expect(window.quality).toBe("steady");
 

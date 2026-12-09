@@ -6,6 +6,32 @@ import {
   PoseSmoother,
   poseFromTransformationMatrix,
 } from "./signals";
+import {
+  completeTask,
+  createLearner,
+  createTask,
+  demoModeAllowed,
+  deleteLearner,
+  enterDemo,
+  getCurrentWorkspaceUser,
+  inviteCollaborator,
+  listLearners,
+  listSessions,
+  listTasks,
+  saveSession,
+  signIn,
+  signOut,
+  signUp,
+  supabaseConfigured,
+} from "./supabase";
+import type {
+  AccessRole,
+  LearnerRecord,
+  SessionRecord,
+  TaskAssignment,
+  WorkspaceUser,
+} from "./workspace-data";
+import { createSessionReportCsv, summarizeSessions } from "./workspace-data";
 import "./style.css";
 
 interface AgentSuggestion {
@@ -23,7 +49,15 @@ interface ApiError {
   error?: string;
 }
 
-type WorkspaceView = "overview" | "session" | "observations" | "notes" | "companion";
+type WorkspaceView =
+  | "overview"
+  | "session"
+  | "learners"
+  | "tasks"
+  | "progress"
+  | "observations"
+  | "notes"
+  | "companion";
 
 const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: string }> = {
   overview: {
@@ -33,6 +67,18 @@ const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: strin
   session: {
     title: "Learning session",
     description: "Run an optional check-in with camera only when you choose.",
+  },
+  learners: {
+    title: "Learners",
+    description: "Manage learner aliases and share access with confirmed collaborators.",
+  },
+  tasks: {
+    title: "Learning tasks",
+    description: "Offer small, flexible activities and celebrate participation.",
+  },
+  progress: {
+    title: "Progress & reports",
+    description: "Review recorded sessions and export a factual observation report.",
   },
   observations: {
     title: "Observations",
@@ -52,6 +98,43 @@ const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const VISION_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 const elements = {
+  app: document.querySelector<HTMLElement>("#app")!,
+  authScreen: document.querySelector<HTMLElement>("#auth-screen")!,
+  authForm: document.querySelector<HTMLFormElement>("#auth-form")!,
+  authEmail: document.querySelector<HTMLInputElement>("#auth-email")!,
+  authPassword: document.querySelector<HTMLInputElement>("#auth-password")!,
+  authName: document.querySelector<HTMLInputElement>("#auth-name")!,
+  authRole: document.querySelector<HTMLSelectElement>("#auth-role")!,
+  authSignupFields: document.querySelector<HTMLElement>("#auth-signup-fields")!,
+  authSubmit: document.querySelector<HTMLButtonElement>("#auth-submit")!,
+  authSwitch: document.querySelector<HTMLButtonElement>("#auth-switch")!,
+  authStatus: document.querySelector<HTMLElement>("#auth-status")!,
+  demoForm: document.querySelector<HTMLFormElement>("#demo-form")!,
+  demoName: document.querySelector<HTMLInputElement>("#demo-name")!,
+  demoRole: document.querySelector<HTMLSelectElement>("#demo-role")!,
+  accountChip: document.querySelector<HTMLElement>("#account-chip")!,
+  accountSignOut: document.querySelector<HTMLButtonElement>("#account-signout")!,
+  learnerPicker: document.querySelector<HTMLElement>("#learner-picker")!,
+  activeLearner: document.querySelector<HTMLSelectElement>("#active-learner")!,
+  learnerForm: document.querySelector<HTMLFormElement>("#learner-form")!,
+  learnerName: document.querySelector<HTMLInputElement>("#learner-name")!,
+  learnerList: document.querySelector<HTMLElement>("#learner-list")!,
+  shareForm: document.querySelector<HTMLFormElement>("#share-form")!,
+  shareEmail: document.querySelector<HTMLInputElement>("#share-email")!,
+  shareRole: document.querySelector<HTMLSelectElement>("#share-role")!,
+  shareStatus: document.querySelector<HTMLElement>("#share-status")!,
+  taskForm: document.querySelector<HTMLFormElement>("#task-form")!,
+  taskTitle: document.querySelector<HTMLInputElement>("#task-title")!,
+  taskInstructions: document.querySelector<HTMLTextAreaElement>("#task-instructions")!,
+  taskList: document.querySelector<HTMLElement>("#task-list")!,
+  activeTask: document.querySelector<HTMLSelectElement>("#active-task")!,
+  reportSummary: document.querySelector<HTMLElement>("#report-summary")!,
+  sessionHistory: document.querySelector<HTMLElement>("#session-history")!,
+  downloadReport: document.querySelector<HTMLButtonElement>("#download-report")!,
+  progressStatus: document.querySelector<HTMLElement>("#progress-status")!,
+  sessionFinish: document.querySelector<HTMLButtonElement>("#session-finish")!,
+  cameraConsent: document.querySelector<HTMLInputElement>("#camera-consent")!,
+  sessionLearnerName: document.querySelector<HTMLElement>("#session-learner-name")!,
   workspace: document.querySelector<HTMLElement>("#workspace")!,
   pageTitle: document.querySelector<HTMLElement>("#page-title")!,
   viewHeading: document.querySelector<HTMLElement>(".view-heading")!,
@@ -112,6 +195,17 @@ let observations = new ObservationWindow();
 let poseSmoother = new PoseSmoother();
 let agentReady = false;
 let agentRequestActive = false;
+let authIsSignUp = false;
+let currentUser: WorkspaceUser | null = null;
+let learners: LearnerRecord[] = [];
+let currentTasks: TaskAssignment[] = [];
+let currentSessions: SessionRecord[] = [];
+let sessionWallClockStartedAt: string | null = null;
+let sessionLearnerId: string | null = null;
+let sessionCameraUsed = false;
+let savingSession = false;
+let sessionTaskId: string | null = null;
+let pendingSessionRecord: SessionRecord | null = null;
 
 function updateWorkspaceView(): void {
   const hash = window.location.hash.slice(1) as WorkspaceView;
@@ -142,6 +236,489 @@ function updateGlobalCameraStatus(active: boolean): void {
   elements.globalCameraLabel.textContent = active ? "Camera on · processed here" : "Camera off";
   elements.globalCameraStatus.dataset.active = active ? "true" : "false";
   elements.globalCameraStop.hidden = !active;
+}
+
+function accessRoleLabel(role: AccessRole): string {
+  return role[0]!.toUpperCase() + role.slice(1);
+}
+
+function selectedAccessRole(value: string): AccessRole | null {
+  return value === "guardian" || value === "educator" || value === "therapist" || value === "caregiver"
+    ? value
+    : null;
+}
+
+function setAuthStatus(message: string, state: "info" | "error" = "info"): void {
+  elements.authStatus.textContent = message;
+  elements.authStatus.dataset.state = state;
+}
+
+function setAuthMode(signUpMode: boolean): void {
+  authIsSignUp = signUpMode;
+  elements.authSignupFields.hidden = !signUpMode;
+  elements.authName.required = signUpMode;
+  elements.authPassword.autocomplete = signUpMode ? "new-password" : "current-password";
+  elements.authSubmit.textContent = signUpMode ? "Create account" : "Sign in";
+  elements.authSwitch.textContent = signUpMode ? "I already have an account" : "Create an account";
+  setAuthStatus("");
+}
+
+function showAuthScreen(message = ""): void {
+  elements.app.hidden = true;
+  elements.authScreen.hidden = false;
+  setAuthStatus(message, message ? "error" : "info");
+}
+
+function activeLearner(): LearnerRecord | undefined {
+  return learners.find((learner) => learner.id === elements.activeLearner.value);
+}
+
+function updateLearnerSelection(): void {
+  const previousSelection = elements.activeLearner.value;
+  elements.activeLearner.replaceChildren();
+  if (learners.length === 0) {
+    elements.sessionLearnerName.textContent = "Choose a learner";
+    const emptyOption = document.createElement("option");
+    emptyOption.value = "";
+    emptyOption.textContent = "Add a learner first";
+    elements.activeLearner.append(emptyOption);
+    elements.activeLearner.disabled = true;
+    elements.sessionToggle.disabled = true;
+    elements.activeTask.disabled = true;
+    elements.learnerPicker.hidden = true;
+    return;
+  }
+
+  elements.activeLearner.disabled = sessionStartedAt !== null || savingSession;
+  elements.learnerPicker.hidden = false;
+  for (const learner of learners) {
+    const option = document.createElement("option");
+    option.value = learner.id;
+    option.textContent = learner.displayName;
+    elements.activeLearner.append(option);
+  }
+  elements.activeLearner.value = learners.some((learner) => learner.id === previousSelection)
+    ? previousSelection
+    : learners[0]!.id;
+  elements.sessionLearnerName.textContent = activeLearner()?.displayName ?? "Choose a learner";
+  elements.sessionToggle.disabled = sessionWallClockStartedAt !== null || learners.length === 0;
+  elements.activeTask.disabled = sessionWallClockStartedAt !== null;
+}
+
+function renderLearners(): void {
+  elements.learnerList.replaceChildren();
+  if (!learners.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No learner aliases yet. Add one to start a session or assign a task.";
+    elements.learnerList.append(empty);
+  }
+  for (const learner of learners) {
+    const card = document.createElement("article");
+    card.className = "learner-list-item";
+    const identity = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = learner.displayName;
+    const date = document.createElement("span");
+    date.textContent = `Added ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(learner.createdAt))}`;
+    identity.append(name, date);
+    card.append(identity);
+    if (learner.isOwner) {
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "account-signout";
+      deleteButton.textContent = "Delete profile and records";
+      deleteButton.addEventListener("click", () => void handleDeleteLearner(learner));
+      card.append(deleteButton);
+    }
+    elements.learnerList.append(card);
+  }
+  updateLearnerSelection();
+  const demo = currentUser?.mode === "demo";
+  for (const control of elements.shareForm.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input, select, button")) {
+    control.disabled = demo || learners.length === 0;
+  }
+  elements.shareStatus.textContent = demo
+    ? "Sharing is available after online sign-in is configured."
+    : learners.length
+      ? "Collaborators need a confirmed FocusFlow account."
+      : "Add a learner alias before sharing.";
+}
+
+function renderTasks(): void {
+  elements.taskList.replaceChildren();
+  elements.activeTask.replaceChildren();
+  const noTask = document.createElement("option");
+  noTask.value = "";
+  noTask.textContent = "No linked task";
+  elements.activeTask.append(noTask);
+  for (const task of currentTasks) {
+    if (task.status !== "assigned") continue;
+    const option = document.createElement("option");
+    option.value = task.id;
+    option.textContent = task.title;
+    elements.activeTask.append(option);
+  }
+
+  const learner = activeLearner();
+  elements.taskForm.hidden = !learner;
+  if (!learner) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Add or select a learner alias before assigning a task.";
+    elements.taskList.append(empty);
+    return;
+  }
+
+  if (currentTasks.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = `No tasks assigned to ${learner.displayName} yet.`;
+    elements.taskList.append(empty);
+  }
+  for (const task of currentTasks) {
+    const card = document.createElement("article");
+    card.className = "task-list-item";
+    const content = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = task.title;
+    const instructions = document.createElement("p");
+    instructions.textContent = task.instructions;
+    const status = document.createElement("span");
+    status.className = `task-status${task.status === "completed" ? " task-status-complete" : ""}`;
+    status.textContent =
+      task.status === "completed"
+        ? `Completed · ${"★".repeat(task.celebrationStars)}`
+        : "Ready when the learner is";
+    content.append(title, instructions, status);
+    card.append(content);
+    if (task.status === "assigned") {
+      const completeButton = document.createElement("button");
+      completeButton.type = "button";
+      completeButton.className = "button button-secondary";
+      completeButton.textContent = "Celebrate completion";
+      completeButton.addEventListener("click", () => void handleCompleteTask(task.id));
+      card.append(completeButton);
+    }
+    elements.taskList.append(card);
+  }
+}
+
+function formatReportDuration(seconds: number | null): string {
+  if (seconds === null) return "Not available";
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function renderProgress(): void {
+  const summary = summarizeSessions(currentSessions);
+  const completedTasks = currentTasks.filter((task) => task.status === "completed").length;
+  const stats: Array<[string, string]> = [
+    ["Sessions recorded", summary.sessionCount.toString()],
+    ["Total session time", formatReportDuration(summary.totalDurationSeconds)],
+    ["Sessions with camera", summary.cameraSessionCount.toString()],
+    ["Tasks celebrated", completedTasks.toString()],
+    ["Approx. blink observations", summary.blinkObservationCount ? `About ${summary.totalApproximateBlinks}` : "Unavailable"],
+    ["Forward-facing time observed", summary.forwardFacingObservationCount
+      ? formatReportDuration(summary.totalForwardFacingSeconds)
+      : "Unavailable"],
+  ];
+  elements.reportSummary.replaceChildren();
+  for (const [label, value] of stats) {
+    const card = document.createElement("div");
+    card.className = "report-stat";
+    const title = document.createElement("span");
+    title.textContent = label;
+    const result = document.createElement("strong");
+    result.textContent = value;
+    card.append(title, result);
+    elements.reportSummary.append(card);
+  }
+
+  const tasksById = new Map(currentTasks.map((task) => [task.id, task.title]));
+  elements.sessionHistory.replaceChildren();
+  if (currentSessions.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.className = "empty-state";
+    cell.textContent = "Completed learning sessions will appear here.";
+    row.append(cell);
+    elements.sessionHistory.append(row);
+  }
+  for (const session of currentSessions) {
+    const row = document.createElement("tr");
+    const values = [
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+        new Date(session.startedAt),
+      ),
+      formatReportDuration(session.durationSeconds),
+      session.taskId ? tasksById.get(session.taskId) ?? "Task no longer available" : "—",
+      session.cameraUsed ? "Used" : "Not used",
+      session.blinkCount === null ? "Unavailable" : `About ${session.blinkCount}`,
+      session.forwardFacingSeconds === null
+        ? "Unavailable"
+        : formatReportDuration(session.forwardFacingSeconds),
+      session.trackingQuality ?? "Unavailable",
+    ];
+    for (const value of values) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    elements.sessionHistory.append(row);
+  }
+  elements.downloadReport.disabled = !activeLearner() || currentSessions.length === 0;
+  elements.progressStatus.textContent = currentSessions.length
+    ? "Report includes session records and approximate cues only. It excludes educator notes and raw video."
+    : "No report data yet. Complete a session to create the first record.";
+}
+
+async function loadSelectedLearnerData(): Promise<void> {
+  const learner = activeLearner();
+  if (!currentUser || !learner) {
+    currentTasks = [];
+    currentSessions = [];
+    renderTasks();
+    renderProgress();
+    return;
+  }
+  [currentTasks, currentSessions] = await Promise.all([
+    listTasks(currentUser, learner.id),
+    listSessions(currentUser, learner.id),
+  ]);
+  renderTasks();
+  renderProgress();
+}
+
+async function reloadWorkspaceData(): Promise<void> {
+  if (!currentUser) throw new Error("Sign in before loading workspace data.");
+  learners = await listLearners(currentUser);
+  renderLearners();
+  await loadSelectedLearnerData();
+  elements.accountChip.textContent = `${currentUser.displayName} · ${accessRoleLabel(currentUser.role)}`;
+}
+
+async function openWorkspace(user: WorkspaceUser): Promise<void> {
+  currentUser = user;
+  learners = [];
+  currentTasks = [];
+  currentSessions = [];
+  await reloadWorkspaceData();
+  elements.authScreen.hidden = true;
+  elements.app.hidden = false;
+  loadNotes();
+  void checkAgentAvailability();
+}
+
+async function initializeAccess(): Promise<void> {
+  elements.authForm.hidden = !supabaseConfigured;
+  elements.demoForm.hidden = !demoModeAllowed;
+  elements.authSwitch.hidden = !supabaseConfigured;
+  if (!supabaseConfigured) {
+    setAuthStatus(
+      demoModeAllowed
+        ? "Online sign-in isn't configured. Use the local demo to explore; it is not secure or shared."
+        : "Sign-in is unavailable because this deployment has no account service configured.",
+      "info",
+    );
+  }
+  try {
+    const user = await getCurrentWorkspaceUser();
+    if (user) await openWorkspace(user);
+  } catch (error) {
+    showAuthScreen(error instanceof Error ? error.message : "Couldn't restore the workspace.");
+  }
+}
+
+async function handleAuthentication(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  elements.authSubmit.disabled = true;
+  setAuthStatus(authIsSignUp ? "Creating your account…" : "Signing in…");
+  try {
+    if (authIsSignUp) {
+      const role = selectedAccessRole(elements.authRole.value);
+      if (!role) {
+        setAuthStatus("Choose one of the listed roles.", "error");
+        return;
+      }
+      const result = await signUp(
+        elements.authEmail.value.trim(),
+        elements.authPassword.value,
+        elements.authName.value.trim(),
+        role,
+      );
+      if (result.confirmationRequired || !result.user) {
+        elements.authPassword.value = "";
+        setAuthMode(false);
+        setAuthStatus("Check your email to confirm the account, then sign in here.");
+        return;
+      }
+      await openWorkspace(result.user);
+    } else {
+      await openWorkspace(await signIn(elements.authEmail.value.trim(), elements.authPassword.value));
+    }
+    elements.authPassword.value = "";
+  } catch (error) {
+    showAuthScreen(error instanceof Error ? error.message : "Sign-in failed. Please try again.");
+  } finally {
+    elements.authSubmit.disabled = false;
+  }
+}
+
+async function handleDemoAccess(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const role = selectedAccessRole(elements.demoRole.value);
+  const displayName = elements.demoName.value.trim();
+  if (!role) {
+    setAuthStatus("Choose one of the listed demo roles.", "error");
+    return;
+  }
+  if (!displayName) {
+    setAuthStatus("Enter a display name or nickname.", "error");
+    return;
+  }
+  try {
+    await openWorkspace(await enterDemo(displayName, role));
+  } catch (error) {
+    showAuthScreen(error instanceof Error ? error.message : "Couldn't open local demo.");
+  }
+}
+
+async function handleSignOut(): Promise<void> {
+  if (!currentUser) return;
+  if (sessionWallClockStartedAt !== null || pendingSessionRecord) {
+    showToast("Finish and save the current session before signing out.");
+    return;
+  }
+  elements.accountSignOut.disabled = true;
+  try {
+    window.clearTimeout(saveTimeout);
+    try {
+      localStorage.setItem(notesStorageKey(), elements.notes.value);
+    } catch {
+      elements.notesSaved.textContent = "Notes could not be saved before sign-out.";
+    }
+    stopCamera();
+    await signOut(currentUser);
+    currentUser = null;
+    learners = [];
+    currentTasks = [];
+    currentSessions = [];
+    elements.notes.value = "";
+    window.history.replaceState(null, "", "#overview");
+    updateWorkspaceView();
+    showAuthScreen("You have signed out.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Couldn't sign out.");
+  } finally {
+    elements.accountSignOut.disabled = false;
+  }
+}
+
+async function handleCreateLearner(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  if (!currentUser) return;
+  const displayName = elements.learnerName.value.trim();
+  if (!displayName) return;
+  try {
+    await createLearner(currentUser, displayName);
+    elements.learnerName.value = "";
+    await reloadWorkspaceData();
+    showToast("Learner alias added.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Couldn't add the learner.");
+  }
+}
+
+async function handleDeleteLearner(learner: LearnerRecord): Promise<void> {
+  if (!currentUser) return;
+  const confirmed = window.confirm(
+    `Delete the "${learner.displayName}" learner profile, linked tasks, and session records? This cannot be undone.`,
+  );
+  if (!confirmed) return;
+  try {
+    await deleteLearner(currentUser, learner.id);
+    await reloadWorkspaceData();
+    showToast("Learner profile and linked records deleted.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Couldn't delete the learner profile.");
+  }
+}
+
+async function handleInviteCollaborator(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const learner = activeLearner();
+  if (!currentUser || !learner) return;
+  const role = elements.shareRole.value;
+  if (role !== "guardian" && role !== "educator" && role !== "therapist" && role !== "caregiver") {
+    elements.shareStatus.textContent = "Choose one of the listed roles.";
+    return;
+  }
+  elements.shareStatus.textContent = "Sharing access…";
+  try {
+    await inviteCollaborator(currentUser, learner.id, elements.shareEmail.value.trim(), role);
+    elements.shareEmail.value = "";
+    elements.shareStatus.textContent = "Access shared with the confirmed account.";
+  } catch (error) {
+    elements.shareStatus.textContent = error instanceof Error ? error.message : "Couldn't share access.";
+  }
+}
+
+async function handleCreateTask(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  const learner = activeLearner();
+  if (!currentUser || !learner) return;
+  const title = elements.taskTitle.value.trim();
+  const instructions = elements.taskInstructions.value.trim();
+  if (!title || !instructions) {
+    showToast("Add a task title and a short instruction.");
+    return;
+  }
+  try {
+    await createTask(currentUser, learner.id, title, instructions);
+    elements.taskTitle.value = "";
+    elements.taskInstructions.value = "";
+    await loadSelectedLearnerData();
+    showToast("Optional learning task assigned.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Couldn't assign the task.");
+  }
+}
+
+async function handleCompleteTask(taskId: string): Promise<void> {
+  if (!currentUser) return;
+  try {
+    await completeTask(currentUser, taskId);
+    await loadSelectedLearnerData();
+    showToast("Task marked complete. One celebration star added.");
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "Couldn't update task progress.");
+  }
+}
+
+function downloadSessionReport(): void {
+  const learner = activeLearner();
+  if (!learner || currentSessions.length === 0) return;
+  const report = createSessionReportCsv(learner, currentSessions, currentTasks);
+  const file = new Blob([`\uFEFF${report}`], { type: "text/csv;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  const safeName = learner.displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  link.href = objectUrl;
+  link.download = `focusflow-${safeName || "learner"}-session-report.csv`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+}
+
+async function handleLearnerChanged(): Promise<void> {
+  elements.sessionLearnerName.textContent = activeLearner()?.displayName ?? "Choose a learner";
+  try {
+    await loadSelectedLearnerData();
+  } catch (error) {
+    elements.progressStatus.textContent =
+      error instanceof Error ? error.message : "Couldn't load the selected learner's records.";
+    showToast(elements.progressStatus.textContent);
+  }
 }
 
 function initializePointerTrail(): void {
@@ -264,10 +841,23 @@ function showToast(message: string): void {
 
 function setSessionActive(active: boolean): void {
   if (active) {
+    if (sessionWallClockStartedAt === null) {
+      sessionWallClockStartedAt = new Date().toISOString();
+      sessionLearnerId = activeLearner()?.id ?? null;
+      sessionTaskId = elements.activeTask.value || null;
+      blinkCounter = new BlinkCounter();
+      observations = new ObservationWindow();
+      sessionCameraUsed = false;
+      pendingSessionRecord = null;
+      elements.cameraConsent.checked = false;
+    }
     sessionStartedAt = performance.now();
     elements.sessionToggle.innerHTML = '<span class="button-icon" aria-hidden="true">Ⅱ</span><span>Pause session</span>';
     elements.sessionStatus.textContent = "Session in progress";
     elements.sessionToggle.classList.add("button-stop");
+    elements.sessionFinish.hidden = false;
+    elements.activeLearner.disabled = true;
+    elements.activeTask.disabled = true;
     updateTimer();
     return;
   }
@@ -280,7 +870,81 @@ function setSessionActive(active: boolean): void {
   elements.sessionToggle.innerHTML = `<span class="button-icon" aria-hidden="true">▶</span><span>${sessionElapsedMs > 0 ? "Resume session" : "Start session"}</span>`;
   elements.sessionStatus.textContent = sessionElapsedMs > 0 ? "Session paused" : "Ready when you are";
   elements.sessionToggle.classList.remove("button-stop");
+  elements.sessionFinish.hidden = sessionWallClockStartedAt === null;
+  elements.activeLearner.disabled = sessionWallClockStartedAt !== null || learners.length === 0;
+  elements.activeTask.disabled = sessionWallClockStartedAt !== null;
   updateTimer();
+}
+
+async function finishSession(): Promise<void> {
+  if (!currentUser) {
+    showToast("Sign in before saving a learning session.");
+    return;
+  }
+  if (sessionLearnerId === null || sessionWallClockStartedAt === null) {
+    showToast("Start a session and choose a learner before saving.");
+    return;
+  }
+  if (savingSession) return;
+
+  if (sessionStartedAt !== null) {
+    sessionElapsedMs += performance.now() - sessionStartedAt;
+    sessionStartedAt = null;
+  }
+  stopCamera();
+  elements.sessionToggle.classList.remove("button-stop");
+  elements.sessionToggle.innerHTML = '<span class="button-icon" aria-hidden="true">▶</span><span>Resume session</span>';
+  elements.sessionToggle.disabled = true;
+  elements.sessionStatus.textContent = "Saving session…";
+  elements.sessionFinish.disabled = true;
+  elements.sessionFinish.textContent = "Saving…";
+  elements.activeLearner.disabled = true;
+  savingSession = true;
+
+  pendingSessionRecord ??= {
+    id: crypto.randomUUID(),
+    learnerId: sessionLearnerId,
+    taskId: sessionTaskId,
+    startedAt: sessionWallClockStartedAt,
+    endedAt: new Date().toISOString(),
+    durationSeconds: Math.floor(sessionElapsedMs / 1_000),
+    cameraUsed: sessionCameraUsed,
+    blinkCount: sessionCameraUsed && blinkCounter.hasEyeSamples ? blinkCounter.blinkCount : null,
+    forwardFacingSeconds:
+      sessionCameraUsed && observations.hasPoseSamples ? observations.steadyDurationSeconds : null,
+    trackingQuality: sessionCameraUsed && observations.hasPoseSamples ? observations.quality : null,
+  };
+
+  try {
+    await saveSession(currentUser, pendingSessionRecord);
+    currentSessions = [pendingSessionRecord, ...currentSessions];
+    renderProgress();
+    sessionElapsedMs = 0;
+    sessionWallClockStartedAt = null;
+    sessionLearnerId = null;
+    sessionTaskId = null;
+    sessionCameraUsed = false;
+    pendingSessionRecord = null;
+    blinkCounter = new BlinkCounter();
+    observations = new ObservationWindow();
+    elements.timer.textContent = "00:00";
+    elements.sessionStatus.textContent = "Session saved";
+    elements.sessionToggle.innerHTML = '<span class="button-icon" aria-hidden="true">▶</span><span>Start session</span>';
+    elements.sessionFinish.hidden = true;
+    elements.sessionFinish.textContent = "Finish & save";
+    elements.activeLearner.disabled = learners.length === 0;
+    elements.activeTask.disabled = false;
+    elements.cameraConsent.checked = false;
+    showToast("Session saved. Camera cues are approximate observations, not a focus score.");
+  } catch (error) {
+    elements.sessionStatus.textContent = "Session not saved · retry below";
+    elements.sessionFinish.disabled = false;
+    elements.sessionFinish.textContent = "Retry save";
+    showToast(error instanceof Error ? error.message : "Couldn't save the session.");
+  } finally {
+    savingSession = false;
+    elements.sessionToggle.disabled = Boolean(pendingSessionRecord);
+  }
 }
 
 function formatPose(value: number): string {
@@ -410,13 +1074,15 @@ async function startCamera(): Promise<void> {
     showToast("Camera access isn't available in this browser. You can still take notes.");
     return;
   }
+  if (!elements.cameraConsent.checked) {
+    showToast("Confirm appropriate permission before using the camera.");
+    return;
+  }
 
   const requestId = ++cameraRequestId;
   elements.cameraToggle.disabled = true;
   elements.cameraToggle.querySelector("span")!.textContent = "Connecting…";
   try {
-    blinkCounter = new BlinkCounter();
-    observations = new ObservationWindow();
     lastVideoTime = -1;
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -433,6 +1099,7 @@ async function startCamera(): Promise<void> {
       updateGlobalCameraStatus(false);
       return;
     }
+    sessionCameraUsed = true;
     updateGlobalCameraStatus(true);
     elements.video.srcObject = cameraStream;
     await elements.video.play();
@@ -468,9 +1135,21 @@ function stopCamera(): void {
   elements.sessionStatus.textContent = sessionStartedAt ? "Session in progress · camera off" : "Session paused";
 }
 
+function notesStorageKey(): string {
+  return `focusflow.educatorNotes.${currentUser?.id ?? "unavailable"}`;
+}
+
 function loadNotes(): void {
   try {
-    elements.notes.value = localStorage.getItem("focusflow.educatorNotes") ?? "";
+    const key = notesStorageKey();
+    const saved = localStorage.getItem(key);
+    if (saved === null && currentUser?.mode === "demo") {
+      const legacyNotes = localStorage.getItem("focusflow.educatorNotes");
+      if (legacyNotes !== null) localStorage.setItem(key, legacyNotes);
+      elements.notes.value = legacyNotes ?? "";
+    } else {
+      elements.notes.value = saved ?? "";
+    }
     elements.notesSaved.textContent = elements.notes.value ? "Saved on this device" : "Not saved yet";
   } catch {
     elements.notesSaved.textContent = "Local storage unavailable";
@@ -482,7 +1161,8 @@ function saveNotes(): void {
   window.clearTimeout(saveTimeout);
   saveTimeout = window.setTimeout(() => {
     try {
-      localStorage.setItem("focusflow.educatorNotes", elements.notes.value);
+      if (!currentUser) throw new Error("Sign in before saving notes.");
+      localStorage.setItem(notesStorageKey(), elements.notes.value);
       elements.notesSaved.textContent = "Saved on this device";
     } catch {
       elements.notesSaved.textContent = "Could not save in this browser";
@@ -494,7 +1174,8 @@ function clearNotes(): void {
   window.clearTimeout(saveTimeout);
   elements.notes.value = "";
   try {
-    localStorage.removeItem("focusflow.educatorNotes");
+    localStorage.removeItem(notesStorageKey());
+    if (currentUser?.mode === "demo") localStorage.removeItem("focusflow.educatorNotes");
     elements.notesSaved.textContent = "Notes cleared from this device";
   } catch {
     elements.notesSaved.textContent = "Could not clear notes in this browser";
@@ -605,8 +1286,17 @@ async function requestAgentReflection(event: SubmitEvent): Promise<void> {
 }
 
 elements.sessionToggle.addEventListener("click", () => {
+  if (sessionStartedAt === null && sessionWallClockStartedAt === null && !activeLearner()) {
+    showToast("Add or select a learner before starting a session.");
+    return;
+  }
+  if (pendingSessionRecord) {
+    showToast("Save the finished session before starting another.");
+    return;
+  }
   setSessionActive(sessionStartedAt === null);
 });
+elements.sessionFinish.addEventListener("click", () => void finishSession());
 elements.cameraToggle.addEventListener("click", () => {
   if (cameraStream) stopCamera();
   else void startCamera();
@@ -619,6 +1309,15 @@ elements.agentContext.addEventListener("input", () => {
 });
 elements.agentConsent.addEventListener("change", updateAgentSubmitState);
 elements.agentForm.addEventListener("submit", (event) => void requestAgentReflection(event));
+elements.authForm.addEventListener("submit", (event) => void handleAuthentication(event));
+elements.demoForm.addEventListener("submit", (event) => void handleDemoAccess(event));
+elements.authSwitch.addEventListener("click", () => setAuthMode(!authIsSignUp));
+elements.accountSignOut.addEventListener("click", () => void handleSignOut());
+elements.learnerForm.addEventListener("submit", (event) => void handleCreateLearner(event));
+elements.shareForm.addEventListener("submit", (event) => void handleInviteCollaborator(event));
+elements.taskForm.addEventListener("submit", (event) => void handleCreateTask(event));
+elements.activeLearner.addEventListener("change", () => void handleLearnerChanged());
+elements.downloadReport.addEventListener("click", downloadSessionReport);
 elements.video.addEventListener("error", () => {
   elements.videoFallback.hidden = false;
 });
@@ -628,6 +1327,5 @@ elements.notes.addEventListener("input", saveNotes);
 window.setInterval(updateTimer, 250);
 updateDate();
 updateWorkspaceView();
-loadNotes();
 initializePointerTrail();
-void checkAgentAvailability();
+void initializeAccess();

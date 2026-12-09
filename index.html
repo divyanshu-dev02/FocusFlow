@@ -11,7 +11,60 @@
     <title>FocusFlow — Learning session</title>
   </head>
   <body>
-    <div id="app" class="app-shell">
+    <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+      <div class="auth-panel">
+        <a class="brand auth-brand" href="#overview" aria-label="FocusFlow">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 4.5a11.5 11.5 0 1 0 11.5 11.5" />
+              <path d="M16 10a6 6 0 1 0 6 6" />
+              <path d="m22 4 5 1-1 5" />
+            </svg>
+          </span>
+          <span>focus<span class="brand-light">flow</span></span>
+        </a>
+        <div class="section-kicker">A SHARED LEARNING SPACE</div>
+        <h1 id="auth-title">Welcome to FocusFlow</h1>
+        <p class="auth-intro">Sign in to work with learner profiles, optional learning tasks, and session reports.</p>
+        <form class="auth-form" id="auth-form">
+          <label for="auth-email">Email</label>
+          <input id="auth-email" type="email" autocomplete="email" required maxlength="254" />
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" autocomplete="current-password" minlength="8" required />
+          <div class="auth-signup-fields" id="auth-signup-fields" hidden>
+            <label for="auth-name">Your display name</label>
+            <input id="auth-name" type="text" autocomplete="name" maxlength="80" />
+            <label for="auth-role">Your role</label>
+            <select id="auth-role">
+              <option value="educator">Educator</option>
+              <option value="guardian">Guardian</option>
+              <option value="therapist">Therapist</option>
+              <option value="caregiver">Caregiver</option>
+            </select>
+          </div>
+          <button class="button button-primary auth-submit" id="auth-submit" type="submit">Sign in</button>
+          <button class="auth-switch" id="auth-switch" type="button">Create an account</button>
+        </form>
+        <form class="demo-access" id="demo-form" hidden>
+          <p>Try the prototype with a local demo profile. This is not a secure account and cannot share data with another device.</p>
+          <label for="demo-name">Display name or nickname</label>
+          <input id="demo-name" type="text" maxlength="80" placeholder="For example, Alex" required />
+          <label for="demo-role">Choose a demo role</label>
+          <select id="demo-role">
+            <option value="educator">Educator</option>
+            <option value="guardian">Guardian</option>
+            <option value="therapist">Therapist</option>
+            <option value="caregiver">Caregiver</option>
+          </select>
+          <button class="button button-secondary auth-submit" type="submit">Enter local demo</button>
+        </form>
+        <p class="auth-status" id="auth-status" role="status" aria-live="polite"></p>
+        <p class="auth-safety-note" id="auth-safety-note">
+          Use a learner alias only. Finished session duration and approximate camera cues can be shared with authorized collaborators; raw camera video is never saved or uploaded.
+        </p>
+      </div>
+    </section>
+    <div id="app" class="app-shell" hidden>
       <aside class="app-sidebar" aria-label="FocusFlow workspace">
         <a class="brand" href="#overview" aria-label="FocusFlow overview">
           <span class="brand-mark" aria-hidden="true">
@@ -32,6 +85,18 @@
           <a class="sidebar-link" href="#session" data-view-link="session">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
             <span>Learning session</span>
+          </a>
+          <a class="sidebar-link" href="#learners" data-view-link="learners">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" /></svg>
+            <span>Learners</span>
+          </a>
+          <a class="sidebar-link" href="#tasks" data-view-link="tasks">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" /></svg>
+            <span>Learning tasks</span>
+          </a>
+          <a class="sidebar-link" href="#progress" data-view-link="progress">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6" /></svg>
+            <span>Progress &amp; reports</span>
           </a>
           <a class="sidebar-link" href="#observations" data-view-link="observations">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.5" /></svg>
@@ -57,10 +122,16 @@
       <div class="workspace-main">
       <header class="topbar">
         <div class="topbar-page">
-          <span class="topbar-kicker">FOCUSFLOW <span aria-hidden="true">/</span> EDUCATOR SPACE</span>
+          <span class="topbar-kicker">FOCUSFLOW <span aria-hidden="true">/</span> LEARNING TEAM</span>
           <strong id="page-title">Overview</strong>
         </div>
         <div class="topbar-right">
+          <label class="learner-picker" id="learner-picker" hidden>
+            <span class="sr-only">Active learner alias</span>
+            <select id="active-learner" aria-label="Active learner"></select>
+          </label>
+          <span class="account-chip" id="account-chip"></span>
+          <button class="account-signout" id="account-signout" type="button">Sign out</button>
           <span class="privacy-tag" id="global-camera-status" role="status" aria-live="polite">
             <span class="global-camera-indicator" aria-hidden="true"></span>
             <span id="global-camera-label">Camera off</span>
@@ -87,7 +158,7 @@
             </div>
             <div class="hero-footnote">
               <span class="hero-footnote-mark" aria-hidden="true">✳</span>
-              <span>Made for educators. Guided by the learner.</span>
+              <span>Made for a learning team. Guided by the learner.</span>
             </div>
           </div>
           <div class="hero-art" aria-hidden="true">
@@ -109,6 +180,38 @@
           <div class="hero-date" id="today-label"></div>
         </section>
 
+        <section class="card learner-management" data-view-section="learners" aria-labelledby="learners-title">
+          <div class="card-heading">
+            <div>
+              <div class="section-kicker">LEARNER PROFILES</div>
+              <h2 id="learners-title">People in your learning circle</h2>
+            </div>
+          </div>
+          <p class="observation-intro">Use a nickname or alias. Only invited, signed-in collaborators can access shared cloud profiles.</p>
+          <form class="inline-form" id="learner-form">
+            <label class="sr-only" for="learner-name">Learner alias</label>
+            <input id="learner-name" type="text" maxlength="80" placeholder="Add a learner alias" required />
+            <button class="button button-primary" type="submit">Add learner</button>
+          </form>
+          <div class="learner-list" id="learner-list" aria-live="polite"></div>
+          <form class="share-form" id="share-form">
+            <h3>Share a learner profile</h3>
+            <p>Only share with a confirmed FocusFlow account. The invited person must sign up first.</p>
+            <label for="share-email">Collaborator email</label>
+            <input id="share-email" type="email" maxlength="254" placeholder="name@example.com" required />
+            <label for="share-role">Their role for this learner</label>
+            <select id="share-role">
+              <option value="educator">Educator</option>
+              <option value="guardian">Guardian</option>
+              <option value="therapist">Therapist</option>
+              <option value="caregiver">Caregiver</option>
+            </select>
+            <button class="button button-secondary" type="submit">Share access</button>
+            <span class="form-status" id="share-status" role="status" aria-live="polite"></span>
+          </form>
+          <p class="privacy-note">Demo profiles stay on this device and are not private from other people using it. Cloud access uses account sign-in and database access policies.</p>
+        </section>
+
         <section class="overview-dashboard" aria-label="Workspace shortcuts">
           <div class="overview-section-heading">
             <div>
@@ -123,14 +226,14 @@
               <span class="overview-tile-copy"><strong>Learning session</strong><small>Start, pause, or end a check-in</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
-            <a class="overview-tile" href="#observations">
+            <a class="overview-tile" href="#tasks">
               <span class="overview-tile-icon overview-icon-blue" aria-hidden="true">02</span>
-              <span class="overview-tile-copy"><strong>Gentle observations</strong><small>Review approximate camera cues</small></span>
+              <span class="overview-tile-copy"><strong>Learning tasks</strong><small>Assign a small activity and celebrate completion</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
-            <a class="overview-tile" href="#notes">
+            <a class="overview-tile" href="#progress">
               <span class="overview-tile-icon overview-icon-peach" aria-hidden="true">03</span>
-              <span class="overview-tile-copy"><strong>Educator notes</strong><small>Keep reflections on this device</small></span>
+              <span class="overview-tile-copy"><strong>Progress &amp; reports</strong><small>Review session observations and download a report</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
             <a class="overview-tile overview-tile-ai" href="#companion">
@@ -144,6 +247,53 @@
             <p><strong>Connection before measurement.</strong> Camera cues are approximate observations — never a score or a substitute for what you know about the learner.</p>
             <a href="#observations">How to use cues <span aria-hidden="true">→</span></a>
           </div>
+        </section>
+
+        <section class="card task-management" data-view-section="tasks" aria-labelledby="tasks-title">
+          <div class="card-heading">
+            <div>
+              <div class="section-kicker">OPTIONAL, PLAYFUL PRACTICE</div>
+              <h2 id="tasks-title">Learning tasks</h2>
+            </div>
+          </div>
+          <p class="observation-intro">Keep activities small, flexible, and learner-led. Stars celebrate participation; they are not tied to camera cues.</p>
+          <form class="task-form" id="task-form">
+            <label for="task-title">Task title</label>
+            <input id="task-title" type="text" maxlength="100" placeholder="For example, choose a story together" required />
+            <label for="task-instructions">What might the learner try?</label>
+            <textarea id="task-instructions" rows="3" maxlength="500" placeholder="Use a short, supportive instruction. Offer breaks and choices." required></textarea>
+            <button class="button button-primary" type="submit">Assign task</button>
+          </form>
+          <div class="task-list" id="task-list" aria-live="polite"></div>
+        </section>
+
+        <section class="card progress-report" data-view-section="progress" aria-labelledby="progress-title">
+          <div class="card-heading progress-heading">
+            <div>
+              <div class="section-kicker">OBSERVATIONS OVER TIME</div>
+              <h2 id="progress-title">Progress &amp; reports</h2>
+            </div>
+            <button class="button button-secondary" id="download-report" type="button" disabled>Download CSV report</button>
+          </div>
+          <p class="observation-intro">A record of sessions and optional camera cues, not a focus or performance score. Compare only with the learner's own context and preferences.</p>
+          <div class="report-summary" id="report-summary"></div>
+          <div class="report-table-wrap">
+            <table class="report-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Task</th>
+                  <th scope="col">Camera</th>
+                  <th scope="col">Approx. blinks</th>
+                  <th scope="col">Forward-facing</th>
+                  <th scope="col">Tracking</th>
+                </tr>
+              </thead>
+              <tbody id="session-history"></tbody>
+            </table>
+          </div>
+          <p class="form-status" id="progress-status" role="status" aria-live="polite"></p>
         </section>
 
         <section class="session-layout" id="session" aria-label="Learning session workspace">
@@ -178,6 +328,10 @@
                   <span class="video-fallback" id="video-fallback" hidden>Camera preview unavailable</span>
                 </div>
 
+                <label class="active-task-picker" for="active-task">
+                  <span>Optional learning task</span>
+                  <select id="active-task" aria-label="Optional task to link to this session"></select>
+                </label>
                 <div class="session-controls">
                   <div class="timer-wrap">
                     <span class="timer-label">SESSION TIME</span>
@@ -188,6 +342,7 @@
                       <span class="button-icon" aria-hidden="true">▶</span>
                       <span>Start session</span>
                     </button>
+                    <button class="button button-secondary" id="session-finish" type="button" hidden>Finish &amp; save</button>
                     <button class="button button-primary" id="camera-toggle" type="button">
                       <svg viewBox="0 0 16 16" aria-hidden="true">
                         <rect x="2" y="4" width="8" height="8" rx="2" />
@@ -204,6 +359,10 @@
                 </svg>
                 Camera access is optional. Video is not recorded or uploaded.
               </p>
+              <label class="session-consent" for="camera-consent">
+                <input id="camera-consent" type="checkbox" />
+                <span>Before using the camera, I confirm I have appropriate permission for this optional observation.</span>
+              </label>
             </section>
 
             <section class="card observations-card" id="observations" data-view-section="observations" aria-labelledby="observations-title">
@@ -333,7 +492,7 @@
                 <div class="learner-avatar" aria-hidden="true">L</div>
                 <div>
                   <span class="section-kicker">LEARNER</span>
-                  <h2>Today</h2>
+                  <h2 id="session-learner-name">Choose a learner</h2>
                 </div>
                 <span class="icon-button" aria-hidden="true">···</span>
               </div>

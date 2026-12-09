@@ -197,6 +197,10 @@ export class ObservationWindow {
     return Math.floor(this.steadyDurationMs / 1_000);
   }
 
+  get hasPoseSamples(): boolean {
+    return this.validPoseSamples > 0;
+  }
+
   get quality(): Quality {
     if (this.validPoseSamples < this.minStableSamples) return "warming";
     if (this.recentPoses.length < this.minStableSamples) return "limited";
