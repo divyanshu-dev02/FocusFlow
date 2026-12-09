@@ -493,6 +493,17 @@ h1 span {
   font-weight: 500;
 }
 
+.camera-role-notice {
+  margin: 0 22px 14px;
+  padding: 10px 12px;
+  border: 1px solid #dfe8df;
+  border-radius: 8px;
+  background: #f3f7f3;
+  color: #536157;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .observations-card,
 .notes-card {
   padding: 19px 21px 17px;

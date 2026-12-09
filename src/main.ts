@@ -167,6 +167,7 @@ const elements = {
   today: document.querySelector<HTMLElement>("#today-label")!,
   sessionToggle: document.querySelector<HTMLButtonElement>("#session-toggle")!,
   cameraToggle: document.querySelector<HTMLButtonElement>("#camera-toggle")!,
+  cameraRoleNotice: document.querySelector<HTMLElement>("#camera-role-notice")!,
   sessionStatus: document.querySelector<HTMLElement>("#session-status-text")!,
   timer: document.querySelector<HTMLElement>("#session-timer")!,
   video: document.querySelector<HTMLVideoElement>("#camera-video")!,
@@ -255,6 +256,7 @@ function updateWorkspaceView(): void {
   const view = WORKSPACE_VIEWS[activeView];
   elements.workspace.dataset.activeView = activeView;
   elements.workspace.dataset.activeRole = role;
+  elements.cameraRoleNotice.hidden = ROLE_CAPABILITIES[role].cameraObservations;
   elements.pageTitle.textContent = view.title;
   elements.viewTitle.textContent = view.title;
   elements.viewDescription.textContent = view.description;
@@ -1247,10 +1249,10 @@ async function startCamera(): Promise<void> {
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
-        facingMode: "user",
+        facingMode: { ideal: "user" },
         width: { ideal: 640 },
         height: { ideal: 480 },
-        frameRate: { ideal: 15, max: 24 },
+        frameRate: { ideal: 15 },
       },
     });
     if (requestId !== cameraRequestId || sessionStartedAt === null) {
