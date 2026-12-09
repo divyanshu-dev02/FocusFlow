@@ -199,9 +199,11 @@ export function createAppServer(serverOptions: ServerOptions = {}): Server {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
+      const agentConfig = getAgentProviderConfig(options.env);
       sendJson(response, 200, {
         status: "ok",
-        agentConfigured: getAgentProviderConfig(options.env) !== null,
+        agentConfigured: agentConfig !== null,
+        aiProvider: agentConfig?.provider ?? null,
       });
       return;
     }

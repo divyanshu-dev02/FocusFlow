@@ -7,7 +7,7 @@
       name="description"
       content="A gentle, educator-led space for observing learning sessions."
     />
-    <meta name="theme-color" content="#f6f7f4" />
+    <meta name="theme-color" content="#f4f6f2" />
     <title>FocusFlow — Learning session</title>
   </head>
   <body>
@@ -23,6 +23,11 @@
           </span>
           <span>focus<span class="brand-light">flow</span></span>
         </a>
+        <nav class="site-nav" aria-label="Main navigation">
+          <a href="#session">Your session</a>
+          <a href="#observations">Observations</a>
+          <a href="#notes">Educator notes</a>
+        </nav>
         <div class="topbar-right">
           <span class="privacy-tag">
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -30,21 +35,45 @@
             </svg>
             Camera stays local
           </span>
-          <span class="avatar" aria-hidden="true">E</span>
+          <a class="nav-cta" href="#session">Begin a check-in <span aria-hidden="true">↗</span></a>
         </div>
       </header>
 
       <main>
-        <section class="welcome-row">
-          <div>
-            <div class="eyebrow"><span class="eyebrow-dot"></span> EDUCATOR WORKSPACE</div>
-            <h1>A little more <span>understanding.</span></h1>
-            <p class="welcome-copy">Notice patterns together. Let the learner set the pace.</p>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span> A CALMER WAY TO CHECK IN</div>
+            <h1 id="hero-title">Every learner<br />moves at <span>their own pace.</span></h1>
+            <p class="welcome-copy">A gentle space to notice, reflect, and make room for what helps — together.</p>
+            <div class="hero-actions">
+              <a class="hero-primary" href="#session">Start a check-in <span aria-hidden="true">↗</span></a>
+              <a class="hero-secondary" href="#approach"><span class="play-mark" aria-hidden="true">↓</span> Our approach</a>
+            </div>
+            <div class="hero-footnote">
+              <span class="hero-footnote-mark" aria-hidden="true">✳</span>
+              <span>Made for educators. Guided by the learner.</span>
+            </div>
           </div>
-          <div class="date-chip" id="today-label"></div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="hero-orbit orbit-outer"></div>
+            <div class="hero-orbit orbit-inner"></div>
+            <div class="hero-sun"></div>
+            <div class="hero-spark spark-one">✳</div>
+            <div class="hero-spark spark-two">✦</div>
+            <div class="hero-note hero-note-top">
+              <span class="hero-note-icon">01</span>
+              <span><b>Notice</b><small>Without judgement</small></span>
+            </div>
+            <div class="hero-note hero-note-bottom">
+              <span class="hero-note-icon note-icon-mint">02</span>
+              <span><b>Follow their lead</b><small>Comfort comes first</small></span>
+            </div>
+            <div class="hero-caption"><span class="caption-dot"></span> YOUR SESSION, YOUR WAY</div>
+          </div>
+          <div class="hero-date" id="today-label"></div>
         </section>
 
-        <section class="session-layout" aria-label="Learning session workspace">
+        <section class="session-layout" id="session" aria-label="Learning session workspace">
           <div class="main-column">
             <section class="card session-card" aria-labelledby="session-title">
               <div class="session-heading">
@@ -104,7 +133,7 @@
               </p>
             </section>
 
-            <section class="card observations-card" aria-labelledby="observations-title">
+            <section class="card observations-card" id="observations" aria-labelledby="observations-title">
               <div class="card-heading">
                 <div>
                   <div class="section-kicker">GENTLE OBSERVATIONS</div>
@@ -164,7 +193,7 @@
               </div>
             </section>
 
-            <section class="card notes-card" aria-labelledby="notes-title">
+            <section class="card notes-card" id="notes" aria-labelledby="notes-title">
               <div class="notes-heading">
                 <div>
                   <div class="section-kicker">YOUR PERSPECTIVE MATTERS</div>
@@ -180,7 +209,7 @@
               </div>
             </section>
 
-            <section class="card agent-card" aria-labelledby="agent-title">
+            <section class="card agent-card" id="approach" aria-labelledby="agent-title">
               <div class="agent-heading">
                 <div>
                   <div class="section-kicker">AI SESSION COMPANION</div>
@@ -203,7 +232,7 @@
                 <div class="agent-form-bottom">
                   <label class="agent-consent" for="agent-consent">
                     <input id="agent-consent" type="checkbox" />
-                    <span>I confirm this prompt is non-identifying and I have permission to send it to OpenAI for this request.</span>
+                    <span id="agent-consent-text">I confirm this prompt is non-identifying and I have permission to send it to the configured AI provider for this request.</span>
                   </label>
                   <button class="button button-primary agent-submit" id="agent-submit" type="submit" disabled>
                     <span aria-hidden="true">✦</span>
@@ -211,8 +240,8 @@
                   </button>
                 </div>
               </form>
-              <p class="agent-privacy">
-                Only this prompt is sent to OpenAI when you submit. Camera video, camera cues, and saved notes are never sent automatically.
+              <p class="agent-privacy" id="agent-privacy">
+                Only this prompt is sent to the configured AI provider when you submit. Camera video, camera cues, and saved notes are never sent automatically.
               </p>
               <p class="agent-status" id="agent-status" role="status" aria-live="polite">Checking AI availability…</p>
               <div class="agent-results" id="agent-results" hidden>
@@ -275,6 +304,7 @@
       </footer>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
+    <canvas class="pointer-trail" id="pointer-trail" aria-hidden="true"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

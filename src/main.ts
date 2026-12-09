@@ -53,6 +53,8 @@ const elements = {
   agentForm: document.querySelector<HTMLFormElement>("#agent-form")!,
   agentContext: document.querySelector<HTMLTextAreaElement>("#agent-context")!,
   agentConsent: document.querySelector<HTMLInputElement>("#agent-consent")!,
+  agentConsentText: document.querySelector<HTMLElement>("#agent-consent-text")!,
+  agentPrivacy: document.querySelector<HTMLElement>("#agent-privacy")!,
   agentSubmit: document.querySelector<HTMLButtonElement>("#agent-submit")!,
   agentStatus: document.querySelector<HTMLElement>("#agent-status")!,
   agentResults: document.querySelector<HTMLElement>("#agent-results")!,
@@ -77,6 +79,96 @@ let observations = new ObservationWindow();
 let poseSmoother = new PoseSmoother();
 let agentReady = false;
 let agentRequestActive = false;
+
+function initializePointerTrail(): void {
+  const canvas = document.querySelector<HTMLCanvasElement>("#pointer-trail");
+  if (
+    !canvas ||
+    !window.matchMedia("(pointer: fine)").matches ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return;
+  }
+
+  const context = canvas.getContext("2d");
+  if (!context) return;
+
+  const points: Array<{ x: number; y: number; time: number }> = [];
+  let frame = 0;
+  let pointerActive = false;
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+  const resize = (): void => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  };
+
+  const draw = (now: number): void => {
+    frame = 0;
+    context.clearRect(0, 0, width, height);
+    while (points.length && now - points[0]!.time > 420) points.shift();
+
+    for (let index = 1; index < points.length; index += 1) {
+      const previous = points[index - 1]!;
+      const point = points[index]!;
+      const age = now - point.time;
+      context.beginPath();
+      context.moveTo(previous.x, previous.y);
+      context.lineTo(point.x, point.y);
+      context.lineCap = "round";
+      context.lineWidth = Math.max(1, 3.5 * (1 - age / 460));
+      context.strokeStyle = `rgba(199, 226, 158, ${Math.max(0, 0.3 * (1 - age / 460))})`;
+      context.stroke();
+    }
+
+    const tip = points.at(-1);
+    if (pointerActive && tip) {
+      context.beginPath();
+      context.arc(tip.x, tip.y, 3, 0, Math.PI * 2);
+      context.fillStyle = "rgba(224, 240, 190, 0.8)";
+      context.fill();
+      context.beginPath();
+      context.arc(tip.x, tip.y, 8, 0, Math.PI * 2);
+      context.strokeStyle = "rgba(224, 240, 190, 0.28)";
+      context.lineWidth = 1;
+      context.stroke();
+    }
+
+    if (pointerActive || points.length) frame = window.requestAnimationFrame(draw);
+  };
+
+  const scheduleDraw = (): void => {
+    if (!frame) frame = window.requestAnimationFrame(draw);
+  };
+
+  resize();
+  window.addEventListener("resize", resize, { passive: true });
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+      pointerActive = true;
+      points.push({ x: event.clientX, y: event.clientY, time: performance.now() });
+      if (points.length > 22) points.shift();
+      scheduleDraw();
+    },
+    { passive: true },
+  );
+  window.addEventListener(
+    "pointerleave",
+    () => {
+      pointerActive = false;
+      scheduleDraw();
+    },
+    { passive: true },
+  );
+}
 
 function updateDate(): void {
   elements.today.textContent = new Intl.DateTimeFormat(undefined, {
@@ -385,8 +477,11 @@ async function checkAgentAvailability(): Promise<void> {
   try {
     const response = await fetch("/api/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("AI availability check failed.");
-    const status: { agentConfigured?: boolean } = await response.json();
+    const status: { agentConfigured?: boolean; aiProvider?: "groq" | "openai" | null } = await response.json();
     agentReady = status.agentConfigured === true;
+    const providerName = status.aiProvider === "groq" ? "Groq" : status.aiProvider === "openai" ? "OpenAI" : "your configured AI provider";
+    elements.agentConsentText.textContent = `I confirm this prompt is non-identifying and I have permission to send it to ${providerName} for this request.`;
+    elements.agentPrivacy.textContent = `Only this prompt is sent to ${providerName} when you submit. Camera video, camera cues, and saved notes are never sent automatically.`;
     elements.agentStatus.textContent = agentReady
       ? "AI companion ready. Nothing is sent until you submit a prompt and confirm permission."
       : "AI companion isn't configured for this deployment. The session, camera, and notes still work.";
@@ -463,4 +558,5 @@ elements.notes.addEventListener("input", saveNotes);
 window.setInterval(updateTimer, 250);
 updateDate();
 loadNotes();
+initializePointerTrail();
 void checkAgentAvailability();

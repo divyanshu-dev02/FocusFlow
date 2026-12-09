@@ -18,7 +18,7 @@ describe("Vercel API functions", () => {
     vi.stubEnv("AI_PROVIDER", "groq");
     vi.stubEnv("GROQ_API_KEY", "vercel-test-secret");
     const response = await health.fetch();
-    expect(await response.json()).toEqual({ status: "ok", agentConfigured: true });
+    expect(await response.json()).toEqual({ status: "ok", agentConfigured: true, aiProvider: "groq" });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
