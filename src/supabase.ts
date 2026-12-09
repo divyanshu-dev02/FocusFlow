@@ -57,6 +57,43 @@ function writeDemoStore(store: DemoStore): void {
   }
 }
 
+function ensureDemoRoleWorkspace(role: AccessRole): void {
+  const store = readDemoStore();
+  let migratedLegacyLearners = false;
+  for (const learner of store.learners) {
+    if (!isAccessRole(learner.accessRole)) {
+      learner.accessRole = role;
+      learner.isOwner = role === "guardian" || role === "educator";
+      migratedLegacyLearners = true;
+    }
+  }
+  if (store.learners.some((learner) => isAccessRole(learner.accessRole) && learner.accessRole === role)) {
+    if (migratedLegacyLearners) writeDemoStore(store);
+    return;
+  }
+
+  const learnerId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  store.learners.push({
+    id: learnerId,
+    displayName: "Demo learner",
+    createdAt,
+    accessRole: role,
+    isOwner: role === "guardian" || role === "educator",
+  });
+  store.tasks.push({
+    id: crypto.randomUUID(),
+    learnerId,
+    title: "Choose a story together",
+    instructions: "Offer two choices and let the learner decide. A break is always okay.",
+    createdAt,
+    status: "assigned",
+    completedAt: null,
+    celebrationStars: 0,
+  });
+  writeDemoStore(store);
+}
+
 function getDemoUser(): WorkspaceUser | null {
   try {
     const value = window.localStorage.getItem(DEMO_PROFILE_KEY);
@@ -113,7 +150,10 @@ export async function getCurrentWorkspaceUser(): Promise<WorkspaceUser | null> {
       return loadCloudUser(data.session.user.id, data.session.user.email ?? "");
     }
   }
-  return demoModeAllowed ? getDemoUser() : null;
+  if (!demoModeAllowed) return null;
+  const demoUser = getDemoUser();
+  if (demoUser) ensureDemoRoleWorkspace(demoUser.role);
+  return demoUser;
 }
 
 export async function signIn(email: string, password: string): Promise<WorkspaceUser> {
@@ -152,6 +192,7 @@ export async function enterDemo(displayName: string, role: AccessRole): Promise<
   } catch {
     throw new Error("This browser couldn't save your demo profile. Check local storage and try again.");
   }
+  ensureDemoRoleWorkspace(role);
   return { id: "local-demo", email: "", displayName, role, mode: "demo" };
 }
 
@@ -166,19 +207,33 @@ export async function signOut(user: WorkspaceUser): Promise<void> {
 }
 
 export async function listLearners(user: WorkspaceUser): Promise<LearnerRecord[]> {
-  if (user.mode === "demo") return readDemoStore().learners;
+  if (user.mode === "demo") {
+    return readDemoStore().learners
+      .filter((learner) => !isAccessRole(learner.accessRole) || learner.accessRole === user.role)
+      .map((learner) => ({
+        ...learner,
+        accessRole: isAccessRole(learner.accessRole) ? learner.accessRole : user.role,
+      }));
+  }
   if (!supabase) throw new Error("Online storage is not configured.");
   const { data, error } = await supabase
     .from("learners")
-    .select("id, display_name, created_at, created_by")
+    .select("id, display_name, created_at, learner_access!inner(access_role, is_owner)")
     .order("created_at", { ascending: true });
   if (error) throw new Error(`Couldn't load learner profiles: ${error.message}`);
-  return data.map((row) => ({
-    id: row.id,
-    displayName: row.display_name,
-    createdAt: row.created_at,
-    isOwner: row.created_by === user.id,
-  }));
+  return data.map((row) => {
+    const membership = row.learner_access[0];
+    if (!membership || !isAccessRole(membership.access_role)) {
+      throw new Error("A learner access role is missing. Contact the workspace owner.");
+    }
+    return {
+      id: row.id,
+      displayName: row.display_name,
+      createdAt: row.created_at,
+      accessRole: membership.access_role,
+      isOwner: membership.is_owner,
+    };
+  });
 }
 
 export async function createLearner(user: WorkspaceUser, displayName: string): Promise<LearnerRecord> {
@@ -187,6 +242,7 @@ export async function createLearner(user: WorkspaceUser, displayName: string): P
       id: crypto.randomUUID(),
       displayName,
       createdAt: new Date().toISOString(),
+      accessRole: user.role,
       isOwner: true,
     };
     const store = readDemoStore();
@@ -201,7 +257,13 @@ export async function createLearner(user: WorkspaceUser, displayName: string): P
     .select("id, display_name, created_at")
     .single();
   if (error) throw new Error(`Couldn't create the learner profile: ${error.message}`);
-  return { id: data.id, displayName: data.display_name, createdAt: data.created_at, isOwner: true };
+  return {
+    id: data.id,
+    displayName: data.display_name,
+    createdAt: data.created_at,
+    accessRole: user.role,
+    isOwner: true,
+  };
 }
 
 export async function deleteLearner(user: WorkspaceUser, learnerId: string): Promise<void> {
@@ -313,14 +375,10 @@ export async function completeTask(user: WorkspaceUser, taskId: string): Promise
     return;
   }
   if (!supabase) throw new Error("Online storage is not configured.");
-  const { data, error } = await supabase
-    .from("task_assignments")
-    .update({ status: "completed", completed_at: new Date().toISOString(), celebration_stars: 1 })
-    .eq("id", taskId)
-    .eq("status", "assigned")
-    .select("id");
+  const { error } = await supabase.rpc("complete_learner_task", {
+    target_task_id: taskId,
+  });
   if (error) throw new Error(`Couldn't update task progress: ${error.message}`);
-  if (data.length === 0) throw new Error("This task was already completed or is no longer available.");
 }
 
 export async function listSessions(user: WorkspaceUser, learnerId: string): Promise<SessionRecord[]> {

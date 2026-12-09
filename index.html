@@ -132,11 +132,11 @@
           </label>
           <span class="account-chip" id="account-chip"></span>
           <button class="account-signout" id="account-signout" type="button">Sign out</button>
-          <span class="privacy-tag" id="global-camera-status" role="status" aria-live="polite">
+          <span class="privacy-tag" id="global-camera-status" data-role-capability="cameraObservations" role="status" aria-live="polite">
             <span class="global-camera-indicator" aria-hidden="true"></span>
             <span id="global-camera-label">Camera off</span>
           </span>
-          <button class="global-camera-stop" id="global-camera-stop" type="button" hidden>Stop camera</button>
+          <button class="global-camera-stop" id="global-camera-stop" data-role-capability="cameraObservations" type="button" hidden>Stop camera</button>
           <span class="date-chip" id="today-label"></span>
         </div>
       </header>
@@ -153,8 +153,8 @@
             <h1 id="hero-title">Every learner<br />moves at <span>their own pace.</span></h1>
             <p class="welcome-copy">A gentle space to notice, reflect, and make room for what helps — together.</p>
             <div class="hero-actions">
-              <a class="hero-primary" href="#session">Start a check-in <span aria-hidden="true">↗</span></a>
-              <a class="hero-secondary" href="#observations"><span class="play-mark" aria-hidden="true">↓</span> Our approach</a>
+              <a class="hero-primary" href="#session" data-view-link="session">Start a check-in <span aria-hidden="true">↗</span></a>
+              <a class="hero-secondary" href="#observations" data-view-link="observations"><span class="play-mark" aria-hidden="true">↓</span> Our approach</a>
             </div>
             <div class="hero-footnote">
               <span class="hero-footnote-mark" aria-hidden="true">✳</span>
@@ -188,13 +188,13 @@
             </div>
           </div>
           <p class="observation-intro">Use a nickname or alias. Only invited, signed-in collaborators can access shared cloud profiles.</p>
-          <form class="inline-form" id="learner-form">
+          <form class="inline-form" id="learner-form" data-role-capability="manageLearners">
             <label class="sr-only" for="learner-name">Learner alias</label>
             <input id="learner-name" type="text" maxlength="80" placeholder="Add a learner alias" required />
             <button class="button button-primary" type="submit">Add learner</button>
           </form>
           <div class="learner-list" id="learner-list" aria-live="polite"></div>
-          <form class="share-form" id="share-form">
+          <form class="share-form" id="share-form" data-role-capability="manageLearners">
             <h3>Share a learner profile</h3>
             <p>Only share with a confirmed FocusFlow account. The invited person must sign up first.</p>
             <label for="share-email">Collaborator email</label>
@@ -216,27 +216,33 @@
           <div class="overview-section-heading">
             <div>
               <span class="section-kicker">A GOOD PLACE TO BEGIN</span>
-              <h2>Your workspace, at your pace.</h2>
+              <h2 id="overview-title">Your workspace, at your pace.</h2>
             </div>
-            <p>Choose what feels useful today. Nothing here is required.</p>
+            <p id="overview-description">Choose what feels useful today. Nothing here is required.</p>
           </div>
+          <section class="role-dashboard" aria-live="polite" aria-labelledby="dashboard-title">
+            <span class="section-kicker" id="dashboard-role">Educator dashboard</span>
+            <h3 id="dashboard-title">Plan the next supportive step</h3>
+            <p id="dashboard-description"></p>
+            <div class="role-dashboard-stats" id="dashboard-stats"></div>
+          </section>
           <div class="overview-grid">
-            <a class="overview-tile overview-tile-session" href="#session">
+            <a class="overview-tile overview-tile-session" href="#session" data-view-link="session">
               <span class="overview-tile-icon" aria-hidden="true">01</span>
               <span class="overview-tile-copy"><strong>Learning session</strong><small>Start, pause, or end a check-in</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
-            <a class="overview-tile" href="#tasks">
+            <a class="overview-tile" href="#tasks" data-view-link="tasks">
               <span class="overview-tile-icon overview-icon-blue" aria-hidden="true">02</span>
               <span class="overview-tile-copy"><strong>Learning tasks</strong><small>Assign a small activity and celebrate completion</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
-            <a class="overview-tile" href="#progress">
+            <a class="overview-tile" href="#progress" data-view-link="progress">
               <span class="overview-tile-icon overview-icon-peach" aria-hidden="true">03</span>
               <span class="overview-tile-copy"><strong>Progress &amp; reports</strong><small>Review session observations and download a report</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
             </a>
-            <a class="overview-tile overview-tile-ai" href="#companion">
+            <a class="overview-tile overview-tile-ai" href="#companion" data-view-link="companion">
               <span class="overview-tile-icon overview-icon-violet" aria-hidden="true">✦</span>
               <span class="overview-tile-copy"><strong>AI companion</strong><small>Optional ideas, always educator-reviewed</small></span>
               <span class="overview-tile-arrow" aria-hidden="true">↗</span>
@@ -245,7 +251,7 @@
           <div class="overview-principle">
             <span class="principle-icon" aria-hidden="true">✳</span>
             <p><strong>Connection before measurement.</strong> Camera cues are approximate observations — never a score or a substitute for what you know about the learner.</p>
-            <a href="#observations">How to use cues <span aria-hidden="true">→</span></a>
+            <a href="#observations" data-view-link="observations">How to use cues <span aria-hidden="true">→</span></a>
           </div>
         </section>
 
@@ -257,7 +263,7 @@
             </div>
           </div>
           <p class="observation-intro">Keep activities small, flexible, and learner-led. Stars celebrate participation; they are not tied to camera cues.</p>
-          <form class="task-form" id="task-form">
+          <form class="task-form" id="task-form" data-role-capability="assignTasks">
             <label for="task-title">Task title</label>
             <input id="task-title" type="text" maxlength="100" placeholder="For example, choose a story together" required />
             <label for="task-instructions">What might the learner try?</label>
@@ -267,7 +273,7 @@
           <div class="task-list" id="task-list" aria-live="polite"></div>
         </section>
 
-        <section class="card progress-report" data-view-section="progress" aria-labelledby="progress-title">
+        <section class="card progress-report" data-view-section="progress" data-role-capability="reviewReports" aria-labelledby="progress-title">
           <div class="card-heading progress-heading">
             <div>
               <div class="section-kicker">OBSERVATIONS OVER TIME</div>
@@ -310,7 +316,7 @@
               </div>
 
               <div class="session-body">
-                <div class="camera-stage" id="camera-stage">
+                <div class="camera-stage" id="camera-stage" data-role-capability="cameraObservations">
                   <video id="camera-video" autoplay muted playsinline aria-label="Local camera preview"></video>
                   <div class="camera-placeholder" id="camera-placeholder">
                     <span class="camera-icon" aria-hidden="true">
@@ -343,7 +349,7 @@
                       <span>Start session</span>
                     </button>
                     <button class="button button-secondary" id="session-finish" type="button" hidden>Finish &amp; save</button>
-                    <button class="button button-primary" id="camera-toggle" type="button">
+                    <button class="button button-primary" id="camera-toggle" data-role-capability="cameraObservations" type="button">
                       <svg viewBox="0 0 16 16" aria-hidden="true">
                         <rect x="2" y="4" width="8" height="8" rx="2" />
                         <path d="m10 6 4-2v8l-4-2z" />
@@ -353,19 +359,19 @@
                   </div>
                 </div>
               </div>
-              <p class="privacy-note">
+              <p class="privacy-note" data-role-capability="cameraObservations">
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2m-8 0h9v7h-9z" />
                 </svg>
                 Camera access is optional. Video is not recorded or uploaded.
               </p>
-              <label class="session-consent" for="camera-consent">
+              <label class="session-consent" data-role-capability="cameraObservations" for="camera-consent">
                 <input id="camera-consent" type="checkbox" />
                 <span>Before using the camera, I confirm I have appropriate permission for this optional observation.</span>
               </label>
             </section>
 
-            <section class="card observations-card" id="observations" data-view-section="observations" aria-labelledby="observations-title">
+            <section class="card observations-card" id="observations" data-view-section="observations" data-role-capability="cameraObservations" aria-labelledby="observations-title">
               <div class="card-heading">
                 <div>
                   <div class="section-kicker">GENTLE OBSERVATIONS</div>
@@ -425,7 +431,7 @@
               </div>
             </section>
 
-            <section class="card notes-card" id="notes" data-view-section="notes" aria-labelledby="notes-title">
+            <section class="card notes-card" id="notes" data-view-section="notes" data-role-capability="useNotes" aria-labelledby="notes-title">
               <div class="notes-heading">
                 <div>
                   <div class="section-kicker">YOUR PERSPECTIVE MATTERS</div>
@@ -441,7 +447,7 @@
               </div>
             </section>
 
-            <section class="card agent-card" id="companion" data-view-section="companion" aria-labelledby="agent-title">
+            <section class="card agent-card" id="companion" data-view-section="companion" data-role-capability="useCompanion" aria-labelledby="agent-title">
               <div class="agent-heading">
                 <div>
                   <div class="section-kicker">AI SESSION COMPANION</div>

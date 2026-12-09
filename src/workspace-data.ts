@@ -14,6 +14,7 @@ export interface LearnerRecord {
   id: string;
   displayName: string;
   createdAt: string;
+  accessRole: AccessRole;
   isOwner?: boolean;
 }
 

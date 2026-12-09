@@ -1849,6 +1849,65 @@ main#workspace {
   gap: 12px;
 }
 
+.role-dashboard {
+  margin-bottom: 14px;
+  padding: 18px 19px;
+  border: 1px solid #dfe9ea;
+  border-radius: 15px;
+  background: linear-gradient(120deg, rgba(239, 248, 246, 0.96), rgba(250, 249, 246, 0.96));
+  box-shadow: 0 7px 20px rgba(38, 58, 81, 0.035);
+}
+
+.role-dashboard .section-kicker {
+  color: #43817f;
+  font-size: 8px;
+}
+
+.role-dashboard h3 {
+  margin: 6px 0 5px;
+  color: #2c3b4e;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.35px;
+}
+
+.role-dashboard > p {
+  margin: 0;
+  color: #71828d;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.role-dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.role-dashboard-stat {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(220, 232, 232, 0.9);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.role-dashboard-stat span {
+  display: block;
+  color: #7e8d99;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.role-dashboard-stat strong {
+  display: block;
+  margin-top: 4px;
+  color: #36545b;
+  font-size: 16px;
+  font-weight: 720;
+}
+
 .overview-tile {
   min-width: 0;
   min-height: 86px;

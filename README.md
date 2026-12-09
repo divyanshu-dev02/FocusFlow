@@ -36,7 +36,7 @@ npm run dev
 
 The app runs at `http://127.0.0.1:4173`. Camera permission is requested only after the educator starts or resumes a session and selects **Start camera**. Camera video is processed locally by MediaPipe; pausing the session stops capture.
 
-Without Supabase settings, the app offers a **local demo profile**, including in production previews, so the workflow can be explored before cloud setup. It is not authentication: the profile and demo data are stored in this browser and are visible to anyone using the same browser profile. Use invented details only. Once Supabase is configured, production uses account sign-in instead; local demo access remains development-only.
+Without Supabase settings, the app offers a **local demo profile**, including in production previews, so the workflow can be explored before cloud setup. It includes a fictional learner and starter activity for the selected role. It is not authentication: the profile and demo data are stored in this browser and are visible to anyone using the same browser profile. Use invented details only. Once Supabase is configured, production uses account sign-in instead; local demo access remains development-only.
 
 ## AI companion and data handling
 
@@ -49,8 +49,9 @@ Without Supabase settings, the app offers a **local demo profile**, including in
 
 ## Accounts, shared records, and privacy
 
-- Supabase Auth and Postgres are used only when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured. Run `supabase/migrations/20261209000100_focusflow_accounts_and_sessions.sql` in the Supabase SQL Editor before enabling account sign-in.
-- Set Supabase Auth's site URL and redirect allowlist for the local app and deployed app. The account role is self-selected at sign-up; access to a learner's records is separately controlled by the learner profile owner's invitation and database row-level security.
+- Supabase Auth and Postgres are used only when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured. Run both SQL files in `supabase/migrations/` in order before enabling account sign-in.
+- Set Supabase Auth's site URL and redirect allowlist for the local app and deployed app. The account role is self-selected at sign-up; each learner's owner assigns collaborator roles, and the role-scoped migration enforces permissions in the database.
+- Educators can manage learner profiles, assign activities, review reports, use camera observations, keep local notes, and use the optional AI companion. Guardians can manage their learner profiles, coordinate activities, and review reports and observations; the AI companion is reserved for educators and therapists. Therapists can review shared learners, assign activities, and use the review tools, but cannot create or share learner profiles. Caregivers can view assigned learners and activities, mark activities complete, and record a session timer; reports, notes, AI, and camera analysis are not available to that role.
 - Shared records contain learner aliases, optional task titles/instructions, session timestamps/duration, and approximate camera cue counts/quality. Do not enter a learner's legal name, contact details, school, diagnosis, or other identifying/sensitive information.
 - Educator notes remain in per-account browser `localStorage`; they are not shared, included in CSV reports, or uploaded to Supabase.
 - Local demo profiles and data are not encrypted or protected from other people using the same browser profile. Do not use real learner information in demo mode. Demo data is not shared across browsers or devices.

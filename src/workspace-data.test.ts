@@ -35,7 +35,7 @@ describe("session reporting helpers", () => {
 
   it("exports quoted session details with the non-diagnostic interpretation note", () => {
     const csv = createSessionReportCsv(
-      { id: "learner-1", displayName: "Kai", createdAt: "2026-12-09T00:00:00.000Z" },
+      { id: "learner-1", displayName: "Kai", createdAt: "2026-12-09T00:00:00.000Z", accessRole: "guardian" },
       [session],
       [],
     );
@@ -47,7 +47,12 @@ describe("session reporting helpers", () => {
 
   it("escapes spreadsheet formula prefixes in learner and task-provided text", () => {
     const csv = createSessionReportCsv(
-      { id: "learner-1", displayName: "=HYPERLINK(\"bad\")", createdAt: "2026-12-09T00:00:00.000Z" },
+      {
+        id: "learner-1",
+        displayName: "=HYPERLINK(\"bad\")",
+        createdAt: "2026-12-09T00:00:00.000Z",
+        accessRole: "educator",
+      },
       [{ ...session, taskId: "task-1" }],
       [{
         id: "task-1",

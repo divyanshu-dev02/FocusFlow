@@ -32,6 +32,12 @@ import type {
   WorkspaceUser,
 } from "./workspace-data";
 import { createSessionReportCsv, summarizeSessions } from "./workspace-data";
+import {
+  canAccessView,
+  ROLE_CAPABILITIES,
+  type RoleCapabilities,
+  type WorkspaceView,
+} from "./workspace-permissions";
 import "./style.css";
 
 interface AgentSuggestion {
@@ -49,16 +55,6 @@ interface ApiError {
   error?: string;
 }
 
-type WorkspaceView =
-  | "overview"
-  | "session"
-  | "learners"
-  | "tasks"
-  | "progress"
-  | "observations"
-  | "notes"
-  | "companion";
-
 const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: string }> = {
   overview: {
     title: "Overview",
@@ -70,7 +66,7 @@ const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: strin
   },
   learners: {
     title: "Learners",
-    description: "Manage learner aliases and share access with confirmed collaborators.",
+    description: "View learner aliases shared with you; owners can manage profiles.",
   },
   tasks: {
     title: "Learning tasks",
@@ -91,6 +87,25 @@ const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: strin
   companion: {
     title: "AI companion",
     description: "Optional ideas for you to review; nothing changes automatically.",
+  },
+};
+
+const ROLE_DASHBOARDS: Record<AccessRole, { title: string; description: string }> = {
+  educator: {
+    title: "Plan the next supportive step",
+    description: "Manage learner profiles, offer flexible activities, and review session observations.",
+  },
+  guardian: {
+    title: "Stay connected to the learning circle",
+    description: "See shared activities and session notes, and coordinate with the people supporting your learner.",
+  },
+  therapist: {
+    title: "Review shared learning observations",
+    description: "Use session records and team context to shape practical, learner-led support.",
+  },
+  caregiver: {
+    title: "Today’s support, at a comfortable pace",
+    description: "Open the assigned activity or record a simple session check-in. Camera analysis is not enabled here.",
   },
 };
 
@@ -140,6 +155,12 @@ const elements = {
   viewHeading: document.querySelector<HTMLElement>(".view-heading")!,
   viewTitle: document.querySelector<HTMLElement>("#view-title")!,
   viewDescription: document.querySelector<HTMLElement>("#view-description")!,
+  dashboardRole: document.querySelector<HTMLElement>("#dashboard-role")!,
+  dashboardTitle: document.querySelector<HTMLElement>("#dashboard-title")!,
+  dashboardDescription: document.querySelector<HTMLElement>("#dashboard-description")!,
+  dashboardStats: document.querySelector<HTMLElement>("#dashboard-stats")!,
+  overviewTitle: document.querySelector<HTMLElement>("#overview-title")!,
+  overviewDescription: document.querySelector<HTMLElement>("#overview-description")!,
   globalCameraStatus: document.querySelector<HTMLElement>("#global-camera-status")!,
   globalCameraLabel: document.querySelector<HTMLElement>("#global-camera-label")!,
   globalCameraStop: document.querySelector<HTMLButtonElement>("#global-camera-stop")!,
@@ -207,11 +228,33 @@ let savingSession = false;
 let sessionTaskId: string | null = null;
 let pendingSessionRecord: SessionRecord | null = null;
 
+type RoleToggleCapability = Exclude<keyof RoleCapabilities, "views">;
+const ROLE_TOGGLE_CAPABILITIES: RoleToggleCapability[] = [
+  "manageLearners",
+  "assignTasks",
+  "reviewReports",
+  "cameraObservations",
+  "useNotes",
+  "useCompanion",
+];
+
+function isRoleToggleCapability(value: string): value is RoleToggleCapability {
+  return ROLE_TOGGLE_CAPABILITIES.includes(value as RoleToggleCapability);
+}
+
+function activeWorkspaceRole(): AccessRole {
+  return activeLearner()?.accessRole ?? currentUser?.role ?? "educator";
+}
+
 function updateWorkspaceView(): void {
-  const hash = window.location.hash.slice(1) as WorkspaceView;
-  const activeView = Object.hasOwn(WORKSPACE_VIEWS, hash) ? hash : "overview";
+  const hash = window.location.hash.slice(1);
+  const role = activeWorkspaceRole();
+  const requestedView = Object.hasOwn(WORKSPACE_VIEWS, hash) ? (hash as WorkspaceView) : null;
+  const activeView =
+    requestedView && canAccessView(role, requestedView) ? requestedView : "overview";
   const view = WORKSPACE_VIEWS[activeView];
   elements.workspace.dataset.activeView = activeView;
+  elements.workspace.dataset.activeRole = role;
   elements.pageTitle.textContent = view.title;
   elements.viewTitle.textContent = view.title;
   elements.viewDescription.textContent = view.description;
@@ -219,11 +262,26 @@ function updateWorkspaceView(): void {
   document.title = `${view.title} · FocusFlow`;
 
   document.querySelectorAll<HTMLAnchorElement>("[data-view-link]").forEach((link) => {
-    if (link.dataset.viewLink === activeView) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
+    const targetView = link.dataset.viewLink;
+    const allowed =
+      targetView !== undefined &&
+      Object.hasOwn(WORKSPACE_VIEWS, targetView) &&
+      canAccessView(role, targetView as WorkspaceView);
+    link.hidden = !allowed;
+    if (link.closest("nav")) {
+      if (targetView === activeView) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
   });
 
-  if (window.location.hash && !Object.hasOwn(WORKSPACE_VIEWS, hash)) {
+  document.querySelectorAll<HTMLElement>("[data-role-capability]").forEach((element) => {
+    const capability = element.dataset.roleCapability;
+    if (capability && isRoleToggleCapability(capability)) {
+      element.hidden = !ROLE_CAPABILITIES[role][capability];
+    }
+  });
+
+  if (window.location.hash && activeView !== hash) {
     window.history.replaceState(null, "", "#overview");
   }
   window.scrollTo({
@@ -273,6 +331,56 @@ function activeLearner(): LearnerRecord | undefined {
   return learners.find((learner) => learner.id === elements.activeLearner.value);
 }
 
+function renderRoleDashboard(): void {
+  const role = activeWorkspaceRole();
+  const dashboard = ROLE_DASHBOARDS[role];
+  const selectedLearner = activeLearner();
+  const assignedTasks = currentTasks.filter((task) => task.status === "assigned").length;
+  const completedTasks = currentTasks.filter((task) => task.status === "completed").length;
+
+  elements.dashboardRole.textContent = `${accessRoleLabel(role)} dashboard`;
+  elements.dashboardTitle.textContent = dashboard.title;
+  elements.dashboardDescription.textContent = dashboard.description;
+  elements.overviewTitle.textContent = `${accessRoleLabel(role)} workspace`;
+  elements.overviewDescription.textContent = dashboard.description;
+  elements.dashboardStats.replaceChildren();
+
+  const statsByRole: Record<AccessRole, Array<[string, string]>> = {
+    educator: [
+      ["Learners in your circle", learners.length.toString()],
+      ["Activities ready", assignedTasks.toString()],
+      ["Sessions to review", currentSessions.length.toString()],
+    ],
+    guardian: [
+      ["Learner profiles", learners.length.toString()],
+      ["Activities to celebrate", completedTasks.toString()],
+      ["Sessions together", currentSessions.length.toString()],
+    ],
+    therapist: [
+      ["Shared learners", learners.length.toString()],
+      ["Session records", currentSessions.length.toString()],
+      ["Activities in progress", assignedTasks.toString()],
+    ],
+    caregiver: [
+      ["Selected learner", selectedLearner?.displayName ?? "None yet"],
+      ["Assigned activities", assignedTasks.toString()],
+      ["Completed activities", completedTasks.toString()],
+    ],
+  };
+  const stats = statsByRole[role];
+
+  for (const [label, value] of stats) {
+    const stat = document.createElement("div");
+    stat.className = "role-dashboard-stat";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const count = document.createElement("strong");
+    count.textContent = value;
+    stat.append(name, count);
+    elements.dashboardStats.append(stat);
+  }
+}
+
 function updateLearnerSelection(): void {
   const previousSelection = elements.activeLearner.value;
   elements.activeLearner.replaceChildren();
@@ -280,7 +388,9 @@ function updateLearnerSelection(): void {
     elements.sessionLearnerName.textContent = "Choose a learner";
     const emptyOption = document.createElement("option");
     emptyOption.value = "";
-    emptyOption.textContent = "Add a learner first";
+    emptyOption.textContent = ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners
+      ? "Add a learner first"
+      : "No learner shared with this role";
     elements.activeLearner.append(emptyOption);
     elements.activeLearner.disabled = true;
     elements.sessionToggle.disabled = true;
@@ -310,7 +420,9 @@ function renderLearners(): void {
   if (!learners.length) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = "No learner aliases yet. Add one to start a session or assign a task.";
+    empty.textContent = ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners
+      ? "No learner aliases yet. Add one to start a session or assign a task."
+      : "No learner profiles are shared with this role yet. Ask a guardian or educator to share one.";
     elements.learnerList.append(empty);
   }
   for (const learner of learners) {
@@ -320,10 +432,10 @@ function renderLearners(): void {
     const name = document.createElement("strong");
     name.textContent = learner.displayName;
     const date = document.createElement("span");
-    date.textContent = `Added ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(learner.createdAt))}`;
+    date.textContent = `${accessRoleLabel(learner.accessRole)} · Added ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(learner.createdAt))}`;
     identity.append(name, date);
     card.append(identity);
-    if (learner.isOwner) {
+    if (learner.isOwner && ROLE_CAPABILITIES[learner.accessRole].manageLearners) {
       const deleteButton = document.createElement("button");
       deleteButton.type = "button";
       deleteButton.className = "account-signout";
@@ -335,14 +447,21 @@ function renderLearners(): void {
   }
   updateLearnerSelection();
   const demo = currentUser?.mode === "demo";
+  const selectedLearner = activeLearner();
+  elements.shareForm.hidden =
+    demo ||
+    !selectedLearner?.isOwner ||
+    !ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners;
   for (const control of elements.shareForm.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input, select, button")) {
-    control.disabled = demo || learners.length === 0;
+    control.disabled = elements.shareForm.hidden;
   }
-  elements.shareStatus.textContent = demo
-    ? "Sharing is available after online sign-in is configured."
-    : learners.length
-      ? "Collaborators need a confirmed FocusFlow account."
-      : "Add a learner alias before sharing.";
+  if (elements.shareForm.hidden) {
+    elements.shareStatus.textContent = demo
+      ? "Sharing is available after online sign-in is configured."
+      : "Only learner owners with a guardian or educator role can share access.";
+  } else {
+    elements.shareStatus.textContent = "Collaborators need a confirmed FocusFlow account.";
+  }
 }
 
 function renderTasks(): void {
@@ -361,13 +480,23 @@ function renderTasks(): void {
   }
 
   const learner = activeLearner();
-  elements.taskForm.hidden = !learner;
+  const canAssignTasks = ROLE_CAPABILITIES[activeWorkspaceRole()].assignTasks;
+  elements.taskForm.hidden = !learner || !canAssignTasks;
   if (!learner) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = "Add or select a learner alias before assigning a task.";
+    empty.textContent = ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners
+      ? "Add or select a learner alias before assigning a task."
+      : "Ask a guardian or educator to share a learner profile with this account.";
     elements.taskList.append(empty);
     return;
+  }
+
+  if (!canAssignTasks) {
+    const permission = document.createElement("p");
+    permission.className = "empty-state";
+    permission.textContent = "Caregivers can complete assigned activities; guardians, educators, and therapists create them.";
+    elements.taskList.append(permission);
   }
 
   if (currentTasks.length === 0) {
@@ -480,6 +609,7 @@ async function loadSelectedLearnerData(): Promise<void> {
     currentSessions = [];
     renderTasks();
     renderProgress();
+    renderRoleDashboard();
     return;
   }
   [currentTasks, currentSessions] = await Promise.all([
@@ -488,6 +618,7 @@ async function loadSelectedLearnerData(): Promise<void> {
   ]);
   renderTasks();
   renderProgress();
+  renderRoleDashboard();
 }
 
 async function reloadWorkspaceData(): Promise<void> {
@@ -495,7 +626,8 @@ async function reloadWorkspaceData(): Promise<void> {
   learners = await listLearners(currentUser);
   renderLearners();
   await loadSelectedLearnerData();
-  elements.accountChip.textContent = `${currentUser.displayName} · ${accessRoleLabel(currentUser.role)}`;
+  updateWorkspaceView();
+  elements.accountChip.textContent = `${currentUser.displayName} · ${accessRoleLabel(activeWorkspaceRole())}`;
 }
 
 async function openWorkspace(user: WorkspaceUser): Promise<void> {
@@ -506,7 +638,11 @@ async function openWorkspace(user: WorkspaceUser): Promise<void> {
   await reloadWorkspaceData();
   elements.authScreen.hidden = true;
   elements.app.hidden = false;
-  loadNotes();
+  if (ROLE_CAPABILITIES[activeWorkspaceRole()].useNotes) loadNotes();
+  else {
+    elements.notes.value = "";
+    elements.notesSaved.textContent = "Notes are not available for this role";
+  }
   void checkAgentAvailability();
 }
 
@@ -617,7 +753,7 @@ async function handleSignOut(): Promise<void> {
 
 async function handleCreateLearner(event: SubmitEvent): Promise<void> {
   event.preventDefault();
-  if (!currentUser) return;
+  if (!currentUser || !ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners) return;
   const displayName = elements.learnerName.value.trim();
   if (!displayName) return;
   try {
@@ -631,7 +767,11 @@ async function handleCreateLearner(event: SubmitEvent): Promise<void> {
 }
 
 async function handleDeleteLearner(learner: LearnerRecord): Promise<void> {
-  if (!currentUser) return;
+  if (
+    !currentUser ||
+    !learner.isOwner ||
+    !ROLE_CAPABILITIES[learner.accessRole].manageLearners
+  ) return;
   const confirmed = window.confirm(
     `Delete the "${learner.displayName}" learner profile, linked tasks, and session records? This cannot be undone.`,
   );
@@ -648,7 +788,12 @@ async function handleDeleteLearner(learner: LearnerRecord): Promise<void> {
 async function handleInviteCollaborator(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const learner = activeLearner();
-  if (!currentUser || !learner) return;
+  if (
+    !currentUser ||
+    !learner?.isOwner ||
+    !ROLE_CAPABILITIES[activeWorkspaceRole()].manageLearners ||
+    currentUser.mode === "demo"
+  ) return;
   const role = elements.shareRole.value;
   if (role !== "guardian" && role !== "educator" && role !== "therapist" && role !== "caregiver") {
     elements.shareStatus.textContent = "Choose one of the listed roles.";
@@ -667,7 +812,7 @@ async function handleInviteCollaborator(event: SubmitEvent): Promise<void> {
 async function handleCreateTask(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   const learner = activeLearner();
-  if (!currentUser || !learner) return;
+  if (!currentUser || !learner || !ROLE_CAPABILITIES[activeWorkspaceRole()].assignTasks) return;
   const title = elements.taskTitle.value.trim();
   const instructions = elements.taskInstructions.value.trim();
   if (!title || !instructions) {
@@ -697,6 +842,7 @@ async function handleCompleteTask(taskId: string): Promise<void> {
 }
 
 function downloadSessionReport(): void {
+  if (!ROLE_CAPABILITIES[activeWorkspaceRole()].reviewReports) return;
   const learner = activeLearner();
   if (!learner || currentSessions.length === 0) return;
   const report = createSessionReportCsv(learner, currentSessions, currentTasks);
@@ -712,6 +858,16 @@ function downloadSessionReport(): void {
 
 async function handleLearnerChanged(): Promise<void> {
   elements.sessionLearnerName.textContent = activeLearner()?.displayName ?? "Choose a learner";
+  updateWorkspaceView();
+  elements.accountChip.textContent = currentUser
+    ? `${currentUser.displayName} · ${accessRoleLabel(activeWorkspaceRole())}`
+    : "";
+  if (ROLE_CAPABILITIES[activeWorkspaceRole()].useNotes) loadNotes();
+  else {
+    window.clearTimeout(saveTimeout);
+    elements.notes.value = "";
+    elements.notesSaved.textContent = "Notes are not available for this role";
+  }
   try {
     await loadSelectedLearnerData();
   } catch (error) {
@@ -1066,6 +1222,10 @@ function resetCameraUI(): void {
 }
 
 async function startCamera(): Promise<void> {
+  if (!ROLE_CAPABILITIES[activeWorkspaceRole()].cameraObservations) {
+    showToast("Camera observations are not available for this role.");
+    return;
+  }
   if (sessionStartedAt === null) {
     showToast("Start or resume the session before enabling the camera.");
     return;
@@ -1140,6 +1300,11 @@ function notesStorageKey(): string {
 }
 
 function loadNotes(): void {
+  if (!ROLE_CAPABILITIES[activeWorkspaceRole()].useNotes) {
+    elements.notes.value = "";
+    elements.notesSaved.textContent = "Notes are not available for this role";
+    return;
+  }
   try {
     const key = notesStorageKey();
     const saved = localStorage.getItem(key);
@@ -1157,6 +1322,7 @@ function loadNotes(): void {
 }
 
 function saveNotes(): void {
+  if (!ROLE_CAPABILITIES[activeWorkspaceRole()].useNotes) return;
   elements.notesSaved.textContent = "Saving…";
   window.clearTimeout(saveTimeout);
   saveTimeout = window.setTimeout(() => {
@@ -1171,6 +1337,7 @@ function saveNotes(): void {
 }
 
 function clearNotes(): void {
+  if (!ROLE_CAPABILITIES[activeWorkspaceRole()].useNotes) return;
   window.clearTimeout(saveTimeout);
   elements.notes.value = "";
   try {
@@ -1245,7 +1412,12 @@ async function checkAgentAvailability(): Promise<void> {
 
 async function requestAgentReflection(event: SubmitEvent): Promise<void> {
   event.preventDefault();
-  if (!agentReady || !elements.agentConsent.checked || agentRequestActive) return;
+  if (
+    !ROLE_CAPABILITIES[activeWorkspaceRole()].useCompanion ||
+    !agentReady ||
+    !elements.agentConsent.checked ||
+    agentRequestActive
+  ) return;
 
   agentRequestActive = true;
   elements.agentStatus.textContent = "Preparing educator ideas…";
