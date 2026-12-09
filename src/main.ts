@@ -1,4 +1,5 @@
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { describeCameraError } from "./camera-errors";
 import {
   BlinkCounter,
   calculateEyeAspectRatio,
@@ -168,6 +169,7 @@ const elements = {
   sessionToggle: document.querySelector<HTMLButtonElement>("#session-toggle")!,
   cameraToggle: document.querySelector<HTMLButtonElement>("#camera-toggle")!,
   cameraRoleNotice: document.querySelector<HTMLElement>("#camera-role-notice")!,
+  cameraError: document.querySelector<HTMLElement>("#camera-error")!,
   sessionStatus: document.querySelector<HTMLElement>("#session-status-text")!,
   timer: document.querySelector<HTMLElement>("#session-timer")!,
   video: document.querySelector<HTMLVideoElement>("#camera-video")!,
@@ -1206,6 +1208,7 @@ function resetCameraUI(): void {
   updateGlobalCameraStatus(false);
   elements.cameraToggle.disabled = false;
   elements.video.srcObject = null;
+  elements.cameraError.hidden = true;
   elements.cameraStage.classList.remove("camera-active");
   elements.cameraPlaceholder.hidden = false;
   elements.cameraLiveLabel.hidden = true;
@@ -1242,6 +1245,8 @@ async function startCamera(): Promise<void> {
   }
 
   const requestId = ++cameraRequestId;
+  let setupStage = "requesting camera access";
+  elements.cameraError.hidden = true;
   elements.cameraToggle.disabled = true;
   elements.cameraToggle.querySelector("span")!.textContent = "Connecting…";
   try {
@@ -1264,6 +1269,7 @@ async function startCamera(): Promise<void> {
     sessionCameraUsed = true;
     updateGlobalCameraStatus(true);
     elements.video.srcObject = cameraStream;
+    setupStage = "starting the camera preview";
     await elements.video.play();
     if (requestId !== cameraRequestId || sessionStartedAt === null) return;
     elements.cameraStage.classList.add("camera-active");
@@ -1271,6 +1277,7 @@ async function startCamera(): Promise<void> {
     elements.cameraLiveLabel.hidden = false;
     elements.cameraLiveLabel.innerHTML = '<span class="status-dot"></span> Camera on · preparing cues';
     updateSignalQuality("warming");
+    setupStage = "loading the face-tracking model";
     await getLandmarker();
     if (requestId !== cameraRequestId || sessionStartedAt === null || !cameraStream) return;
     elements.cameraLiveLabel.innerHTML = '<span class="status-dot"></span> Camera on · processed here';
@@ -1281,12 +1288,10 @@ async function startCamera(): Promise<void> {
     if (requestId !== cameraRequestId) return;
     resetCameraUI();
     elements.sessionStatus.textContent = "Session in progress · camera unavailable";
-    const message = error instanceof Error ? error.message : "Camera setup failed.";
-    if (error instanceof DOMException && error.name === "NotAllowedError") {
-      showToast("Camera permission was declined. You can continue without it.");
-    } else {
-      showToast(`Couldn't start camera observation. ${message}`);
-    }
+    const message = `While ${setupStage}: ${describeCameraError(error)}`;
+    elements.cameraError.textContent = message;
+    elements.cameraError.hidden = false;
+    showToast(message);
   } finally {
     if (requestId === cameraRequestId) elements.cameraToggle.disabled = false;
   }

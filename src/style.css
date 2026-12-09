@@ -493,6 +493,18 @@ h1 span {
   font-weight: 500;
 }
 
+.camera-error {
+  margin: 10px 22px 0;
+  padding: 9px 11px;
+  border: 1px solid #efd6d2;
+  border-radius: 8px;
+  background: #fff7f5;
+  color: #8e3f36;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .camera-role-notice {
   margin: 0 22px 14px;
   padding: 10px 12px;
