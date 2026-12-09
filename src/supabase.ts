@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { AccessRole, LearnerRecord, SessionRecord, TaskAssignment, WorkspaceUser } from "./workspace-data";
+import { ROLE_CAPABILITIES } from "./workspace-permissions";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
@@ -92,6 +93,16 @@ function ensureDemoRoleWorkspace(role: AccessRole): void {
     celebrationStars: 0,
   });
   writeDemoStore(store);
+}
+
+function demoLearnerForRole(
+  store: DemoStore,
+  user: WorkspaceUser,
+  learnerId: string,
+): LearnerRecord | undefined {
+  const learner = store.learners.find((item) => item.id === learnerId);
+  if (!learner) return undefined;
+  return !isAccessRole(learner.accessRole) || learner.accessRole === user.role ? learner : undefined;
 }
 
 function getDemoUser(): WorkspaceUser | null {
@@ -238,6 +249,9 @@ export async function listLearners(user: WorkspaceUser): Promise<LearnerRecord[]
 
 export async function createLearner(user: WorkspaceUser, displayName: string): Promise<LearnerRecord> {
   if (user.mode === "demo") {
+    if (!ROLE_CAPABILITIES[user.role].manageLearners) {
+      throw new Error("This demo role cannot create learner profiles.");
+    }
     const learner: LearnerRecord = {
       id: crypto.randomUUID(),
       displayName,
@@ -269,6 +283,13 @@ export async function createLearner(user: WorkspaceUser, displayName: string): P
 export async function deleteLearner(user: WorkspaceUser, learnerId: string): Promise<void> {
   if (user.mode === "demo") {
     const store = readDemoStore();
+    const learner = demoLearnerForRole(store, user, learnerId);
+    if (
+      !learner?.isOwner ||
+      !ROLE_CAPABILITIES[user.role].manageLearners
+    ) {
+      throw new Error("Only a guardian or educator profile owner can delete this learner.");
+    }
     store.learners = store.learners.filter((learner) => learner.id !== learnerId);
     store.tasks = store.tasks.filter((task) => task.learnerId !== learnerId);
     store.sessions = store.sessions.filter((session) => session.learnerId !== learnerId);
@@ -301,7 +322,9 @@ export async function inviteCollaborator(
 
 export async function listTasks(user: WorkspaceUser, learnerId: string): Promise<TaskAssignment[]> {
   if (user.mode === "demo") {
-    return readDemoStore().tasks.filter((task) => task.learnerId === learnerId);
+    const store = readDemoStore();
+    if (!demoLearnerForRole(store, user, learnerId)) return [];
+    return store.tasks.filter((task) => task.learnerId === learnerId);
   }
   if (!supabase) throw new Error("Online storage is not configured.");
   const { data, error } = await supabase
@@ -329,6 +352,13 @@ export async function createTask(
   instructions: string,
 ): Promise<TaskAssignment> {
   if (user.mode === "demo") {
+    const store = readDemoStore();
+    if (!ROLE_CAPABILITIES[user.role].assignTasks) {
+      throw new Error("Caregiver demo profiles can complete assigned activities but cannot create them.");
+    }
+    if (!demoLearnerForRole(store, user, learnerId)) {
+      throw new Error("This learner isn't available to this demo role.");
+    }
     const task: TaskAssignment = {
       id: crypto.randomUUID(),
       learnerId,
@@ -339,7 +369,6 @@ export async function createTask(
       completedAt: null,
       celebrationStars: 0,
     };
-    const store = readDemoStore();
     store.tasks.push(task);
     writeDemoStore(store);
     return task;
@@ -367,7 +396,12 @@ export async function completeTask(user: WorkspaceUser, taskId: string): Promise
   if (user.mode === "demo") {
     const store = readDemoStore();
     const task = store.tasks.find((item) => item.id === taskId);
-    if (!task) throw new Error("This task is no longer available.");
+    if (!task || !demoLearnerForRole(store, user, task.learnerId)) {
+      throw new Error("This task is no longer available.");
+    }
+    if (task.status !== "assigned") {
+      throw new Error("This task was already completed or is no longer available.");
+    }
     task.status = "completed";
     task.completedAt = new Date().toISOString();
     task.celebrationStars = 1;
@@ -383,8 +417,10 @@ export async function completeTask(user: WorkspaceUser, taskId: string): Promise
 
 export async function listSessions(user: WorkspaceUser, learnerId: string): Promise<SessionRecord[]> {
   if (user.mode === "demo") {
-    return readDemoStore()
-      .sessions.filter((session) => session.learnerId === learnerId)
+    const store = readDemoStore();
+    if (!demoLearnerForRole(store, user, learnerId)) return [];
+    return store.sessions
+      .filter((session) => session.learnerId === learnerId)
       .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   }
   if (!supabase) throw new Error("Online storage is not configured.");
@@ -411,6 +447,12 @@ export async function listSessions(user: WorkspaceUser, learnerId: string): Prom
 export async function saveSession(user: WorkspaceUser, session: SessionRecord): Promise<void> {
   if (user.mode === "demo") {
     const store = readDemoStore();
+    if (!demoLearnerForRole(store, user, session.learnerId)) {
+      throw new Error("This learner isn't available to this demo role.");
+    }
+    if (session.cameraUsed && !ROLE_CAPABILITIES[user.role].cameraObservations) {
+      throw new Error("Camera observations are not available for this demo role.");
+    }
     store.sessions.push(session);
     writeDemoStore(store);
     return;
