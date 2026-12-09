@@ -23,10 +23,43 @@ interface ApiError {
   error?: string;
 }
 
+type WorkspaceView = "overview" | "session" | "observations" | "notes" | "companion";
+
+const WORKSPACE_VIEWS: Record<WorkspaceView, { title: string; description: string }> = {
+  overview: {
+    title: "Overview",
+    description: "A welcoming starting place for educator-led learning support.",
+  },
+  session: {
+    title: "Learning session",
+    description: "Run an optional check-in with camera only when you choose.",
+  },
+  observations: {
+    title: "Observations",
+    description: "Review approximate signals with context and care.",
+  },
+  notes: {
+    title: "Educator notes",
+    description: "Private reflections saved in this browser.",
+  },
+  companion: {
+    title: "AI companion",
+    description: "Optional ideas for you to review; nothing changes automatically.",
+  },
+};
+
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const VISION_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
 const elements = {
+  workspace: document.querySelector<HTMLElement>("#workspace")!,
+  pageTitle: document.querySelector<HTMLElement>("#page-title")!,
+  viewHeading: document.querySelector<HTMLElement>(".view-heading")!,
+  viewTitle: document.querySelector<HTMLElement>("#view-title")!,
+  viewDescription: document.querySelector<HTMLElement>("#view-description")!,
+  globalCameraStatus: document.querySelector<HTMLElement>("#global-camera-status")!,
+  globalCameraLabel: document.querySelector<HTMLElement>("#global-camera-label")!,
+  globalCameraStop: document.querySelector<HTMLButtonElement>("#global-camera-stop")!,
   today: document.querySelector<HTMLElement>("#today-label")!,
   sessionToggle: document.querySelector<HTMLButtonElement>("#session-toggle")!,
   cameraToggle: document.querySelector<HTMLButtonElement>("#camera-toggle")!,
@@ -79,6 +112,37 @@ let observations = new ObservationWindow();
 let poseSmoother = new PoseSmoother();
 let agentReady = false;
 let agentRequestActive = false;
+
+function updateWorkspaceView(): void {
+  const hash = window.location.hash.slice(1) as WorkspaceView;
+  const activeView = Object.hasOwn(WORKSPACE_VIEWS, hash) ? hash : "overview";
+  const view = WORKSPACE_VIEWS[activeView];
+  elements.workspace.dataset.activeView = activeView;
+  elements.pageTitle.textContent = view.title;
+  elements.viewTitle.textContent = view.title;
+  elements.viewDescription.textContent = view.description;
+  elements.viewHeading.hidden = activeView === "overview";
+  document.title = `${view.title} · FocusFlow`;
+
+  document.querySelectorAll<HTMLAnchorElement>("[data-view-link]").forEach((link) => {
+    if (link.dataset.viewLink === activeView) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  if (window.location.hash && !Object.hasOwn(WORKSPACE_VIEWS, hash)) {
+    window.history.replaceState(null, "", "#overview");
+  }
+  window.scrollTo({
+    top: 0,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
+
+function updateGlobalCameraStatus(active: boolean): void {
+  elements.globalCameraLabel.textContent = active ? "Camera on · processed here" : "Camera off";
+  elements.globalCameraStatus.dataset.active = active ? "true" : "false";
+  elements.globalCameraStop.hidden = !active;
+}
 
 function initializePointerTrail(): void {
   const canvas = document.querySelector<HTMLCanvasElement>("#pointer-trail");
@@ -317,6 +381,7 @@ function resetCameraUI(): void {
   window.cancelAnimationFrame(animationFrame);
   cameraStream?.getTracks().forEach((track) => track.stop());
   cameraStream = null;
+  updateGlobalCameraStatus(false);
   elements.cameraToggle.disabled = false;
   elements.video.srcObject = null;
   elements.cameraStage.classList.remove("camera-active");
@@ -364,8 +429,11 @@ async function startCamera(): Promise<void> {
     });
     if (requestId !== cameraRequestId || sessionStartedAt === null) {
       cameraStream.getTracks().forEach((track) => track.stop());
+      cameraStream = null;
+      updateGlobalCameraStatus(false);
       return;
     }
+    updateGlobalCameraStatus(true);
     elements.video.srcObject = cameraStream;
     await elements.video.play();
     if (requestId !== cameraRequestId || sessionStartedAt === null) return;
@@ -543,6 +611,7 @@ elements.cameraToggle.addEventListener("click", () => {
   if (cameraStream) stopCamera();
   else void startCamera();
 });
+elements.globalCameraStop.addEventListener("click", stopCamera);
 elements.clearNotes.addEventListener("click", clearNotes);
 elements.agentContext.addEventListener("input", () => {
   elements.agentConsent.checked = false;
@@ -554,9 +623,11 @@ elements.video.addEventListener("error", () => {
   elements.videoFallback.hidden = false;
 });
 window.addEventListener("pagehide", stopCamera);
+window.addEventListener("hashchange", updateWorkspaceView);
 elements.notes.addEventListener("input", saveNotes);
 window.setInterval(updateTimer, 250);
 updateDate();
+updateWorkspaceView();
 loadNotes();
 initializePointerTrail();
 void checkAgentAvailability();

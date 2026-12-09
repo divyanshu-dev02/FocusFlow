@@ -5,6 +5,7 @@ FocusFlow is an educator-led learning-support app. It can help educators record 
 ## What works today
 
 - Responsive session workspace with a timer, pause/resume, optional webcam processing, and locally saved educator notes with a clear control.
+- Separate Overview, Learning session, Observations, Educator notes, and AI companion views, with route-aware navigation instead of one long dashboard scroll.
 - MediaPipe's pretrained Face Landmarker runs in the browser to provide approximate head orientation, broad forward-facing dwell, and blink-like eye movement cues.
 - An optional AI educator companion can suggest low-risk, reversible teaching ideas from a prompt the educator deliberately enters. The educator reviews suggestions; the app never changes an activity automatically.
 - No custom-trained FocusFlow engagement model, database, user accounts, or cloud note history is included. No dataset or model accuracy result is claimed.
