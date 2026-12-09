@@ -36,7 +36,7 @@ npm run dev
 
 The app runs at `http://127.0.0.1:4173`. Camera permission is requested only after the educator starts or resumes a session and selects **Start camera**. Camera video is processed locally by MediaPipe; pausing the session stops capture.
 
-Without Supabase settings, local development offers a **local demo profile** so the workflow can be explored. It is not authentication: the profile and demo data are stored in this browser and are visible to anyone using the same browser profile. Production builds fail closed and do not offer demo access.
+Without Supabase settings, the app offers a **local demo profile**, including in production previews, so the workflow can be explored before cloud setup. It is not authentication: the profile and demo data are stored in this browser and are visible to anyone using the same browser profile. Use invented details only. Once Supabase is configured, production uses account sign-in instead; local demo access remains development-only.
 
 ## AI companion and data handling
 
@@ -53,7 +53,7 @@ Without Supabase settings, local development offers a **local demo profile** so 
 - Set Supabase Auth's site URL and redirect allowlist for the local app and deployed app. The account role is self-selected at sign-up; access to a learner's records is separately controlled by the learner profile owner's invitation and database row-level security.
 - Shared records contain learner aliases, optional task titles/instructions, session timestamps/duration, and approximate camera cue counts/quality. Do not enter a learner's legal name, contact details, school, diagnosis, or other identifying/sensitive information.
 - Educator notes remain in per-account browser `localStorage`; they are not shared, included in CSV reports, or uploaded to Supabase.
-- Local demo profiles and data are not encrypted or protected from other people using the same browser profile. Do not use real learner information in demo mode.
+- Local demo profiles and data are not encrypted or protected from other people using the same browser profile. Do not use real learner information in demo mode. Demo data is not shared across browsers or devices.
 - The MediaPipe JavaScript package is bundled with the app. Its WebAssembly runtime is fetched from jsDelivr and its pretrained face-landmarker model from Google's public static model hosting when camera analysis starts. Those downloads do not receive camera frames.
 - Head direction is not eye gaze; forward-facing time is not visual fixation. Camera cues do not measure engagement, learning, or understanding.
 - Angles and blink-like observations are approximate and can be affected by lighting, camera placement, mobility, assistive devices, and individual differences. Keep educator judgment and learner comfort central.
